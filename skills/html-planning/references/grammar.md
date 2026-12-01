@@ -81,8 +81,8 @@ The values of `--where`, `--has` and `--missing` on `query` and `next`.
 
 ```ebnf
 where-expr   = field , filter-op , filter-value ;
-filter-op    = ">=" | "<=" | "!=" | "~" | "=" | ">" | "<" ;
-filter-value = filter-item , { "," , filter-item }  (* a list only after "=" or "!=" *)
+filter-op    = ">=" | "<=" | "!=" | "~" | "^" | "=" | ">" | "<" ;
+filter-value = filter-item , { "," , filter-item }  (* a list only after "=", "!=" or "^" *)
              | filter-text ;                       (* "~", ">=", "<=", ">", "<" take one value *)
 filter-item  = ? text without "," ; surrounding spaces trimmed ? ;
 filter-text  = ? any non-empty text ? ;
@@ -96,12 +96,13 @@ missing-expr = field ;                             (* --missing: it does not *)
 | `!=` | equals none of them |
 | `>=` `<=` `>` `<` | compares positions in the field's **declared order** |
 | `~` | case-insensitive substring |
+| `^` | a path the field holds is one of the listed paths or an ancestor of one, whole segments only; a backslash reads as `/` and a trailing `/` is ignored |
 
 - The **leftmost** operator splits the expression; where two start at the same place the longer wins, so `>=` beats `>`. A field never holds an operator character, so the value may: `owner=a~b` compares `owner` with `a~b`. Field and value are trimmed.
-- Every flag is repeatable, and they AND together. A second `--where` with the same operator on one field replaces the first.
+- Every flag is repeatable, and they AND together, a second `--where` with the same operator on one field included: `status!=draft --where status!=review` excludes both.
 - An unknown field, an empty field or value, or a value the field cannot hold is an error naming what is valid.
 - `--where path…` is refused: narrow by path with the target glob.
-- On a repeatable field, `=`, `!=` and `~` match per item, and the ordering operators are refused.
+- On a repeatable field, `=`, `!=`, `~` and `^` match per item, and the ordering operators are refused. `^` takes only a `string`, `list` or `path` field.
 - An unset field satisfies only `--missing` and `!=`.
 
 ## Sort specs
@@ -135,7 +136,7 @@ ranking-member = '"where": ' , where-object | '"order": ' , order-list ;
 where-object  = "{" , [ condition , { "," , condition } ] , "}" ;
 condition     = '"' , field , '": {' , op-entry , { "," , op-entry } , "}" ;
 op-entry      = '"' , json-op , '": ' , json-literal ;
-json-op       = "eq" | "ne" | "in" | "ge" | "le" | "gt" | "lt" | "contains" | "set" ;
+json-op       = "eq" | "ne" | "in" | "ge" | "le" | "gt" | "lt" | "contains" | "covers" | "set" ;
 json-literal  = json-scalar | json-array ;   (* "set" takes only json-boolean *)
 json-scalar   = json-string | json-number | json-boolean ;
 json-array    = "[" , [ json-scalar , { "," , json-scalar } ] , "]" ;
@@ -152,6 +153,7 @@ order-entry   = '"' , field , [ ":" , ( "asc" | "desc" ) ] , '"' ;
 | `ne` | `!=` (a string or an array) |
 | `ge` `le` `gt` `lt` | `>=` `<=` `>` `<` |
 | `contains` | `~` |
+| `covers` | `^` (a string or an array of paths) |
 | `set: true` / `set: false` | `--has` / `--missing` |
 
 Every operator but `set` compares a literal by its text, so `false` and `"false"`, or `3` and `"3"`, are the same literal: `"blocked": { "eq": false }` and `"blocked": { "eq": "false" }` mean one thing. `set` takes `true` or `false` only.
@@ -195,6 +197,7 @@ The same ranking object, as a JSON Schema for one value of `rankings`. It checks
         "gt":       { "$ref": "#/$defs/scalar" },
         "lt":       { "$ref": "#/$defs/scalar" },
         "contains": { "$ref": "#/$defs/scalar" },
+        "covers":   { "oneOf": [{ "type": "string" }, { "type": "array", "items": { "type": "string" } }] },
         "set":      { "type": "boolean" }
       }
     },
@@ -329,6 +332,7 @@ It checks everything that a single file decides on its own. Three checks need mo
         "gt":       { "$ref": "#/$defs/scalar" },
         "lt":       { "$ref": "#/$defs/scalar" },
         "contains": { "$ref": "#/$defs/scalar" },
+        "covers":   { "oneOf": [{ "type": "string" }, { "type": "array", "items": { "type": "string" } }] },
         "set":      { "type": "boolean" }
       }
     },

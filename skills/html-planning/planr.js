@@ -2518,12 +2518,16 @@ function resolveBlocked(rec, { schema, lookup }) {
    validated and pre-ranked once. matchWhere reads only the executable shape and
    never sees the schema, so a `--where` flag and a ranking's `where` cannot
    drift apart: there is one evaluator and one validator. */
-const WHERE_OPS = ['eq', 'ne', 'ge', 'le', 'gt', 'lt', 'in', 'contains', 'set'];
+const WHERE_OPS = ['eq', 'ne', 'ge', 'le', 'gt', 'lt', 'in', 'contains', 'covers', 'set'];
 // The CLI's comparison tokens, LONGEST FIRST: `>=` must be tried before `>`, or
 // `priority>=p1` parses as `priority` `>` `=p1`.
 const WHERE_SYNTAX = [
-  ['>=', 'ge'], ['<=', 'le'], ['!=', 'ne'], ['~', 'contains'], ['=', 'eq'], ['>', 'gt'], ['<', 'lt'],
+  ['>=', 'ge'], ['<=', 'le'], ['!=', 'ne'], ['~', 'contains'], ['^', 'covers'], ['=', 'eq'], ['>', 'gt'], ['<', 'lt'],
 ];
+// `covers` compares paths, so only a field that holds text can take it.
+const COVERS_TYPES = ['string', 'list', 'path'];
+// A path as `covers` compares it: forward slashes, no trailing slash.
+const pathKey = (p) => String(p).trim().replace(/\\/g, '/').replace(/\/+$/, '');
 
 /* Pure: the CLI's filter flags -> the DECLARED where shape, identical to what a
    schema ranking writes. Syntax and field existence are checked here; operators
@@ -2537,7 +2541,13 @@ function parseWhere(schema, { where = [], has = [], missing = [] } = {}) {
       "filter on 'path': narrow by path with the target glob instead, e.g. `planr query '.claude/plans/**/tdds/*.html'`");
     if (!conditionDef(schema, key))
       throw new PlanError(`unknown field '${key}' — declared: ${conditionNames(schema).join(', ') || '(none)'}`);
-    out[key] = { ...(out[key] || {}), [op]: value };
+    // A field's conditions are one clause until an operator repeats on it; the
+    // repeat opens a further clause, so every condition ANDs and none replaces another.
+    const clauses = out[key] === undefined ? [] : [].concat(out[key]);
+    const open = clauses.find(c => !(op in c));
+    if (open) open[op] = value;
+    else clauses.push({ [op]: value });
+    out[key] = clauses.length === 1 ? clauses[0] : clauses;
   };
   for (const raw of where) {
     const expr = String(raw);
@@ -2550,7 +2560,7 @@ function parseWhere(schema, { where = [], has = [], missing = [] } = {}) {
       if (i !== -1 && (hit === null || i < hit.at)) hit = { tok, op, at: i };
     }
     if (!hit) throw new PlanError(`--where '${expr}' has no comparison — write ` +
-      'key=value, key!=value, key>=value, key<=value, key>value, key<value or key~text');
+      'key=value, key!=value, key>=value, key<=value, key>value, key<value, key~text or key^path');
     const { tok, op, at } = hit;
     const key = expr.slice(0, at).trim();
     const value = expr.slice(at + tok.length).trim();
@@ -2558,7 +2568,9 @@ function parseWhere(schema, { where = [], has = [], missing = [] } = {}) {
     if (!value) throw new PlanError(`--where '${expr}' has no value`);
     // A comma-separated list is an OR on `=` and a none-of on `!=`; both carry
     // the same `in`/`ne` operator whether one value or several were written.
+    // `^` takes a list too: a path under any of them.
     if (op === 'eq' || op === 'ne') put(key, op === 'eq' ? 'in' : 'ne', value.split(',').map(s => s.trim()));
+    else if (op === 'covers') put(key, op, value.split(',').map(s => s.trim()).filter(Boolean));
     else put(key, op, value);
   }
   for (const key of has) put(String(key), 'set', true);
@@ -2573,11 +2585,11 @@ function parseWhere(schema, { where = [], has = [], missing = [] } = {}) {
    caught when the schema is READ, not when someone finally uses that ranking. */
 function compileWhere(schema, where, label) {
   const out = [];
-  for (const [key, cond] of Object.entries(where || {})) {
+  for (const [key, clauses] of Object.entries(where || {})) {
     const def = conditionDef(schema, key);
     if (!def) throw new PlanError(
       `${label} names unknown field '${key}' — declared: ${conditionNames(schema).join(', ') || '(none)'}`);
-    for (const [op, value] of Object.entries(cond)) {
+    for (const [op, value] of [].concat(clauses).flatMap(Object.entries)) {
       if (!WHERE_OPS.includes(op))
         throw new PlanError(`${label} on '${key}': unknown operator '${op}' — valid: ${WHERE_OPS.join(', ')}`);
       // The derived column is always set and is only ever true or false.
@@ -2590,6 +2602,14 @@ function compileWhere(schema, where, label) {
       }
       if (op === 'contains') {                    // a substring is deliberately not a whole value
         out.push({ key, op, text: String(value).toLowerCase() });
+        continue;
+      }
+      if (op === 'covers') {
+        if (!COVERS_TYPES.includes(def.type)) throw new PlanError(
+          `${label} on '${key}': '^' compares paths, and '${key}' is ${def.type} — use it on a ${COVERS_TYPES.join(', ')} field`);
+        const paths = [].concat(value).map(pathKey).filter(Boolean);
+        if (!paths.length) throw new PlanError(`${label} on '${key}': '^' takes at least one path`);
+        out.push({ key, op, paths });
         continue;
       }
       const items = (Array.isArray(value) ? value : [value]).map(v => String(v).trim());
@@ -2645,6 +2665,12 @@ function matchWhere(rec, compiled) {
       case 'contains': {
         const hay = items ? items.join('\u0000') : (f.raw === null ? null : String(f.raw).toLowerCase());
         if (hay === null || !hay.includes(c.text)) return false;
+        break;
+      }
+      case 'covers': {
+        // The field holds the path, or one of its ancestors, whole segments only.
+        const held = (Array.isArray(f.value) ? f.value : f.raw === null ? [] : [f.raw]).map(pathKey).filter(Boolean);
+        if (!c.paths.some(p => held.some(h => p === h || p.startsWith(h + '/')))) return false;
         break;
       }
       default: {
@@ -3948,7 +3974,8 @@ address: header | <sectionId> | <sectionId>.<child> … (dot-path, any depth; a
 new --set: a DOTTED key is a node address applied to the generated file
          (--set header.status=review); a BARE key fills a {{placeholder}}.
 --where: key=a,b (any of) | key!=v | key>=v | key<=v | key>v | key<v | key~text
-         (substring). Several --where flags AND together; >= and friends compare
+         (substring) | key^path,... (a path under one the field holds).
+         Several --where flags AND together, on one field too; >= and friends compare
          on the order the schema declares. --rank applies a schema-declared
          ranking's where+order; an explicit flag replaces the preset's
          conditions on the same field, and --sort replaces its order outright.
