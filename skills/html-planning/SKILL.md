@@ -435,7 +435,7 @@ Every address argument — the positional `<address>`, `--parent`, `--after`, `-
 | `rm-section` | `<file> <address>` | *(none)* | Remove the section at that address, at any depth. |
 | `move-section` | `<file> <address>` | `--after <addr>` \| `--before <addr>` **(one required)** | Move the addressed section beside a sibling. |
 
-`<expr>` is `<field><op><value>`, `<op>` one of `=` `!=` `>=` `<=` `>` `<` `~`, see `references/grammar.md#filter-expressions` for the full grammar. `--sort` takes `field[:asc|desc]` keys, comma-separated, see `references/grammar.md#sort-specs`.
+`<expr>` is `<field><op><value>`, `<op>` one of `=` `!=` `>=` `<=` `>` `<` `~` `^`, see `references/grammar.md#filter-expressions` for the full grammar. `--sort` takes `field[:asc|desc]` keys, comma-separated, see `references/grammar.md#sort-specs`.
 
 **Rules & gotchas:**
 
@@ -698,7 +698,7 @@ A file the scan cannot use is **reported, never silently dropped**. Three reason
 
 ### Filtering
 
-`--where <expr>` compares a field: `<expr>` is `<field><op><value>`, `<op>` one of `=` `!=` `>=` `<=` `>` `<` `~` (`priority=p0,p1`, `status!=implemented`, `reference-paths~celery`). `--has <k>` and `--missing <k>` test whether a field resolves a value. All three are repeatable and **AND** together, and every comparison is checked against the schema, so a bad field or value is an error, never an empty result. See `references/grammar.md#filter-expressions` for the full grammar and the per-item rules for repeatable fields.
+`--where <expr>` compares a field: `<expr>` is `<field><op><value>`, `<op>` one of `=` `!=` `>=` `<=` `>` `<` `~` `^` (`priority=p0,p1`, `status!=implemented`, `reference-paths~celery`, `reference-paths^server/app/views.py` for a path under one the field holds). `--has <k>` and `--missing <k>` test whether a field resolves a value. All three are repeatable and **AND** together, a repeated operator on one field included, and every comparison is checked against the schema, so a bad field or value is an error, never an empty result. See `references/grammar.md#filter-expressions` for the full grammar and the per-item rules for repeatable fields.
 
 - **`>=` and friends read the declared order, not intuitive importance.** With `priority` declared `["p0","p1","p2","p3"]`, `priority<=p1` means p0 and p1, the *most* important.
 - **An unset field satisfies nothing** except `--missing` and `!=`, which is what you want while a corpus is still being backfilled.

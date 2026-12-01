@@ -304,6 +304,7 @@ planr query .claude/plans/issues --where 'status!=implemented' --sort priority
 planr query .claude/plans/issues --rank default --format json   # a schema-declared ranking, for an agent
 planr next  .claude/plans/issues --format json                  # the top document and the sections to act on
 planr query .claude/plans/issues --where blocked=false          # leave out what an open blocked-by target holds
+planr query .claude/projects --where 'stage!=shipped,dropped' --where 'reference-paths^server/app/views.py'   # open work touching a file
 ```
 
 `--format json` is the machine surface: one record per document with every resolved field and its source. An empty queue exits 0, so "nothing to do" is distinguishable from "broken".
@@ -317,6 +318,8 @@ planr query .claude/plans/issues --where blocked=false          # leave out what
 - **`references/grammar.md`.** Every structured argument `planr` parses (addresses, `--into` selectors, `set` and `new --set` keys, filter expressions, sort specs, rankings, template placeholders) now has its grammar in EBNF in one reference, and the metadata schema file has a JSON Schema there too. `SKILL.md` keeps a one-line form of each and points there.
 - **The schema refuses what a grammar cannot express.** A ranking name follows the field-name rule; an enum value has no comma, line break, tab or edge space; a ranking's `order` takes one key per entry; and a sort key with a second `:` is refused rather than cut short. A consumer schema that relied on any of these now fails to load, naming the file.
 - **`--where` splits at the leftmost operator.** A value may now contain an operator character: `--where owner=a~b` compares `owner` with `a~b` instead of failing on a field named `owner=a`.
+- **A repeated operator ANDs.** `--where status!=draft --where status!=review` excludes both; the second condition used to replace the first in silence.
+- **`^` matches a path under one a field holds.** `--where reference-paths^server/app/views.py,client/src/App.js` keeps a document holding any of those paths or an ancestor directory of one, whole segments only, with `` read as `/`. It takes a `string`, `list` or `path` field, and is `covers` in a ranking.
 
 ## What's new in 1.4.0
 

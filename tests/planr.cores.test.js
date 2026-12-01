@@ -2178,6 +2178,17 @@ describe('parseWhere', () => {
     expect(P({ where: ['points>=3', 'points<=9'] })).toEqual({ points: { ge: '3', le: '9' } });
   });
 
+  it('keeps a second condition with the same operator on one field as its own clause', () => {
+    expect(P({ where: ['status!=draft', 'status!=review'] }))
+      .toEqual({ status: [{ ne: ['draft'] }, { ne: ['review'] }] });
+    expect(P({ where: ['area~a', 'area>=b', 'area~c'] }))
+      .toEqual({ area: [{ contains: 'a', ge: 'b' }, { contains: 'c' }] });
+  });
+
+  it('parses `^` as a comma-separated list of paths', () => {
+    expect(P({ where: ['area^server/a.py, client/b.js'] })).toEqual({ area: { covers: ['server/a.py', 'client/b.js'] } });
+  });
+
   it('splits at the leftmost operator, so a value may itself contain one', () => {
     // A field name never holds an operator character, so the first one is the split.
     expect(P({ where: ['owner=a~b'] })).toEqual({ owner: { in: ['a~b'] } });
@@ -2217,7 +2228,7 @@ describe('compileWhere', () => {
 
   it('refuses an unknown operator, a bad literal, a non-boolean `set`, and an ordered repeatable', () => {
     expect(() => C({ priority: { gte: 'p1' } }))
-      .toThrow(/filter on 'priority': unknown operator 'gte' — valid: eq, ne, ge, le, gt, lt, in, contains, set/);
+      .toThrow(/filter on 'priority': unknown operator 'gte' — valid: eq, ne, ge, le, gt, lt, in, contains, covers, set/);
     expect(() => C({ priority: { in: ['urgent'] } }))
       .toThrow(/filter on 'priority': .*'urgent' is not a declared value — valid: p0, p1, p2, p3/);
     expect(() => C({ points: { ge: 'lots' } })).toThrow(/filter on 'points': .*'lots' is not a number/);
@@ -2225,6 +2236,21 @@ describe('compileWhere', () => {
     expect(() => C({ area: { ge: 'crm' } }))
       .toThrow(/filter on 'area': 'ge' needs an order, and a repeatable field has none — use =, != or ~/);
     expect(() => C({ nope: { in: ['x'] } })).toThrow(/filter names unknown field 'nope'/);
+  });
+
+  it('compiles `covers` to normalised paths, and refuses it on a field that holds no text', () => {
+    expect(C({ area: { covers: ['server\\a\\', 'client/b'] } }))
+      .toEqual([{ key: 'area', op: 'covers', paths: ['server/a', 'client/b'] }]);
+    expect(() => C({ priority: { covers: ['x'] } }))
+      .toThrow(/filter on 'priority': '\^' compares paths, and 'priority' is enum/);
+    expect(() => C({ area: { covers: [' '] } })).toThrow(/filter on 'area': '\^' takes at least one path/);
+  });
+
+  it('compiles every clause of a field, so a repeated operator ANDs', () => {
+    expect(C({ status: [{ ne: ['draft'] }, { ne: ['review'] }] })).toEqual([
+      { key: 'status', op: 'ne', items: ['draft'], ranks: [0] },
+      { key: 'status', op: 'ne', items: ['review'], ranks: [1] },
+    ]);
   });
 
   it('does NOT hold a `contains` literal to the field’s values', () => {
@@ -2464,7 +2490,7 @@ describe('a ranking is validated by the code that runs it', () => {
 
   it('refuses an operator the query does not implement, naming the file and the ranking', () => {
     expect(() => merge({ r: { where: { priority: { gte: 'p0' } } } }))
-      .toThrow(/consumer\.json: ranking 'r' where on 'priority': unknown operator 'gte' — valid: eq, ne, ge, le, gt, lt, in, contains, set/);
+      .toThrow(/consumer\.json: ranking 'r' where on 'priority': unknown operator 'gte' — valid: eq, ne, ge, le, gt, lt, in, contains, covers, set/);
   });
 
   it('refuses a literal the field cannot hold, and an ordered repeatable', () => {
@@ -2511,6 +2537,30 @@ describe('planQuery', () => {
     const r = Q({ where: ['priority=p3'] });
     expect(r.report).toBe('no documents match\n\n0 of 4 document(s) match\n');
     expect(r.matched).toBe(0);
+  });
+
+  it('AND-s a second `--where` with the same operator on one field, never replacing the first', () => {
+    const paths = (where) => Q({ format: 'paths', where }).report;
+    expect(paths(['status!=review', 'status!=draft'])).toBe('');
+    expect(paths(['status!=draft', 'status!=review'])).toBe('');
+    expect(paths(['area~crm', 'area~celery'])).toBe('a/p0.html\n');
+    expect(paths(['area~crm', 'area~nope'])).toBe('');
+  });
+
+  it('`^` matches a path under one the field holds, segment by segment', () => {
+    const docs = [
+      { path: 'b/dir.html', html: QDOC({ area: 'server/project/ai/document_profile, client/src' }) },
+      { path: 'b/file.html', html: QDOC({ area: 'server/project/ai/consumption.py' }) },
+      { path: 'b/sibling.html', html: QDOC({ area: 'server/project/aix' }) },
+      { path: 'b/none.html', html: QDOC({}) },
+    ];
+    const paths = (where) => planr.planQuery(docs, { schema: QS, format: 'paths', where }).report;
+    expect(paths(['area^server/project/ai/document_profile/_access.py'])).toBe('b/dir.html\n');
+    expect(paths(['area^server/project/ai/consumption.py'])).toBe('b/file.html\n');
+    expect(paths(['area^server\\project\\ai\\consumption.py'])).toBe('b/file.html\n');
+    expect(paths(['area^server/project/aix/x.py'])).toBe('b/sibling.html\n');
+    expect(paths(['area^server/project/ai/agents/base.py'])).toBe('');
+    expect(paths(['area^client/src/App.js,server/project/ai/consumption.py'])).toBe('b/dir.html\nb/file.html\n');
   });
 
   it('notes the limit and the ranking in the trailing line', () => {
