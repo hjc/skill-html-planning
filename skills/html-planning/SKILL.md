@@ -599,7 +599,11 @@ Six field types: `enum`, `string`, `list`, `path`, `date`, `number`. For an `enu
 | `defaults` | top level | field → value, the last resort of the chain |
 | `rankings` | top level | name → `{ where, order }` (see "Rankings") |
 
-Field and ranking names match `^[a-z][a-z0-9-]*$`, except that no field may be `path` or `blocked`, which are built-in columns. An enum value may hold spaces but no comma, line break or tab, and no leading or trailing space, and a ranking's `order` takes one key per entry: anything a filter or sort spec could not express is refused when the schema loads. Merge: a consumer field or ranking **replaces** the core one of the same name, a consumer default overrides per field, and consumer `infer` rules run **before** the core's. A malformed schema fails every command that loads it, naming the file. The whole file format is also given as a JSON Schema in `references/grammar.md#schema-file`.
+- **Names:** field and ranking names match `^[a-z][a-z0-9-]*$`; no field may be `path` or `blocked`, which are built-in columns.
+- **Values:** an enum value may hold spaces but no comma, line break or tab, and no leading or trailing space. A ranking's `order` takes one key per entry. Anything a filter or sort spec could not express is refused when the schema loads.
+- **Merge:** a consumer field or ranking **replaces** the core one of the same name, a consumer default overrides per field, and consumer `infer` rules run **before** the core's.
+- **Errors:** a malformed schema fails every command that loads it, naming the file.
+- **Format:** the whole file format is also given as a JSON Schema in `references/grammar.md#schema-file`.
 
 **`planr meta`** reads and writes the block. With no `--set`/`--unset`, it prints the resolved value of every field and where each one came from:
 
@@ -715,7 +719,9 @@ that resolves to **no files at all** is an error; a filter that matches no docum
 
 ### Filtering
 
-`--where <expr>` compares a field: `<expr>` is `<field><op><value>`, `<op>` one of `=` `!=` `>=` `<=` `>` `<` `~` `^` (`priority=p0,p1`, `status!=implemented`, `reference-paths~celery`, `reference-paths^server/app/views.py` for a path under one the field holds). `--has <k>` and `--missing <k>` test whether a field resolves a value. All three are repeatable and **AND** together, a repeated operator on one field included, and every comparison is checked against the schema, so a bad field or value is an error, never an empty result. See `references/grammar.md#filter-expressions` for the full grammar and the per-item rules for repeatable fields.
+`--where <expr>` compares a field: `<expr>` is `<field><op><value>`, `<op>` one of `=` `!=` `>=` `<=` `>` `<` `~` `^`. Examples: `priority=p0,p1`, `status!=implemented`, `reference-paths~celery`, and `reference-paths^server/app/views.py` for a path under one the field holds.
+
+`--has <k>` and `--missing <k>` test whether a field resolves a value. All three are repeatable and **AND** together, a repeated operator on one field included. Every comparison is checked against the schema, so a bad field or value is an error, never an empty result. See `references/grammar.md#filter-expressions` for the full grammar and the per-item rules for repeatable fields.
 
 - **`>=` and friends read the declared order, not intuitive importance.** With `priority` declared `["p0","p1","p2","p3"]`, `priority<=p1` means p0 and p1, the *most* important.
 - **An unset field satisfies nothing** except `--missing` and `!=`, which is what you want while a corpus is still being backfilled.

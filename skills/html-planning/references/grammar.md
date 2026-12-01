@@ -128,13 +128,14 @@ column     = field | "path" ;
 
 ## Rankings
 
-A ranking is JSON in the schema's `rankings` object, which maps a ranking's name to it. Its `where` uses the same conditions the filter flags parse into.
+A ranking is JSON in the schema's `rankings` object, which maps a ranking's name to it. Its `where` uses the same conditions the filter flags parse into. A field holding an array of clauses ANDs them, as a repeated operator on one field does.
 
 ```ebnf
 ranking       = "{" , [ ranking-member , [ "," , ranking-member ] ] , "}" ;  (* each key at most once *)
 ranking-member = '"where": ' , where-object | '"order": ' , order-list ;
 where-object  = "{" , [ condition , { "," , condition } ] , "}" ;
-condition     = '"' , field , '": {' , op-entry , { "," , op-entry } , "}" ;
+condition     = '"' , field , '": ' , ( clause | "[" , clause , { "," , clause } , "]" ) ;  (* every clause holds *)
+clause        = "{" , op-entry , { "," , op-entry } , "}" ;
 op-entry      = '"' , json-op , '": ' , json-literal ;
 json-op       = "eq" | "ne" | "in" | "ge" | "le" | "gt" | "lt" | "contains" | "covers" | "set" ;
 json-literal  = json-scalar | json-array ;   (* "set" takes only json-boolean *)
@@ -172,10 +173,10 @@ The same ranking object, as a JSON Schema for one value of `rankings`. It checks
   "additionalProperties": false,
   "properties": {
     "where": {
-      "description": "field -> condition; every condition must hold",
+      "description": "field -> condition, or an array of conditions; every condition must hold",
       "type": "object",
       "propertyNames": { "pattern": "^[a-z][a-z0-9-]*$" },
-      "additionalProperties": { "$ref": "#/$defs/condition" }
+      "additionalProperties": { "oneOf": [{ "$ref": "#/$defs/condition" }, { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/condition" } }] }
     },
     "order": {
       "description": "sort keys, most significant first; default direction asc",
@@ -319,10 +320,10 @@ It checks everything that a single file decides on its own. Four checks need mor
       "additionalProperties": false,
       "properties": {
         "where": {
-          "description": "field -> condition; every condition must hold",
+          "description": "field -> condition, or an array of conditions; every condition must hold",
           "type": "object",
           "propertyNames": { "pattern": "^[a-z][a-z0-9-]*$" },
-          "additionalProperties": { "$ref": "#/$defs/condition" }
+          "additionalProperties": { "oneOf": [{ "$ref": "#/$defs/condition" }, { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/condition" } }] }
         },
         "order": {
           "description": "sort keys, most significant first; default direction asc",
