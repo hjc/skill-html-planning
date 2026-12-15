@@ -321,6 +321,9 @@ planr index .claude/plans/projects .claude/plans/index.html projects --fields ti
 - **Corpus problems.** `query`, `next` and `index` report a broken pairing and every blocker cycle among the scanned documents on stderr, and in a `problems` array under `--format json`; `--strict` exits 1 on them as it does on skipped files.
 - **Plans load outside `.claude`.** The inline loader (version 2) finds the skill from a plan anywhere in the repo; `planr loader <file>` upgrades an older plan or refreshes a moved one, and `check` warns on a loader that cannot reach the skill.
 - **Templates link on-disk code.** A template carries `<link rel="stylesheet" data-planr-href="…">` and `<script data-planr-src="…"></script>` instead of inline code; `~/` resolves against the `.claude` directory and `{page}` expands to the page's name. See `references/template-authoring.md` → Linking code.
+- **`references/grammar.md`.** Every structured argument `planr` parses (addresses, `--into` selectors, `set` and `new --set` keys, filter expressions, sort specs, rankings, template placeholders) now has its grammar in EBNF in one reference, and the metadata schema file has a JSON Schema there too. `SKILL.md` keeps a one-line form of each and points there.
+- **The schema refuses what a grammar cannot express.** A ranking name follows the field-name rule; an enum value has no comma, line break, tab or edge space; a ranking's `order` takes one key per entry; and a sort key with a second `:` is refused rather than cut short. A consumer schema that relied on any of these now fails to load, naming the file.
+- **`--where` splits at the leftmost operator.** A value may now contain an operator character: `--where owner=a~b` compares `owner` with `a~b` instead of failing on a field named `owner=a`.
 
 ## What's new in 1.4.0
 
@@ -392,7 +395,7 @@ Relative to `skills/html-planning/`:
 | `SKILL.md` | The skill definition (agent instructions + primer + component reference). |
 | `planr.js` | The CLI — generates plan skeletons (`planr new`), validates structure and warns on silent rendering traps (`planr check`), and makes cheap, address-based edits to an existing plan (status flips, section add/remove/move, body swaps, hunk inserts) without re-reading the whole file. |
 | `templates/` | Plan skeletons composed by `planr new` — `_shell.html` (shared document + inline loader) plus one selectable body per template (`basic`, `tdd`, `issue`). A consuming repo adds its own in `.claude/planr-templates/`. |
-| `references/` | Deep-dive docs the skill points at rather than inlining — `template-authoring.md`, `authoring-traps.md` and `schema-setup.md`. |
+| `references/` | Deep-dive docs the skill points at rather than inlining — `template-authoring.md`, `authoring-traps.md`, `schema-setup.md` and `grammar.md` (the EBNF for every structured argument). |
 | `plan-runtime.js` | Web Component definitions loaded at runtime via the inline loader. |
 | `plan-styles.css` | Plan design system, also injected via the inline loader. |
 | `examples/sample-plan.html` | Sample file with every component listed. |
