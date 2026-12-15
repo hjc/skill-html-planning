@@ -77,7 +77,7 @@ element-id = ? an id attribute on any element in the section ? ;
 
 ## Filter expressions
 
-The values of `--where`, `--has` and `--missing` on `query` and `next`.
+The values of `--where`, `--has` and `--missing` on `query`, `next` and `index`.
 
 ```ebnf
 where-expr   = field , filter-op , filter-value ;
@@ -213,9 +213,10 @@ The same ranking object, as a JSON Schema for one value of `rankings`. It checks
 
 The whole metadata schema file — the shipped `planr-schema.json` and a repo's `.claude/planr-schema.json` — as a JSON Schema. Point an editor at it to check a schema while writing one.
 
-It checks everything that a single file decides on its own. Three checks need more than one file, or a value that only exists elsewhere, so `planr` makes them after the core and consumer files merge:
+It checks everything that a single file decides on its own. Four checks need more than one file, or a value that only exists elsewhere, so `planr` makes them after the core and consumer files merge:
 
 - a `tones` key must be one of that field's `values`;
+- a `pairs` rule must name another field that is a single-valued enum, a key of the rule must be one of the declaring field's `values` or `*`, and each allowed value must be one of the other field's `values`;
 - a `defaults` or `infer` value must be one its field can hold, and must name a declared field;
 - a ranking's fields, literals and sort keys must exist and fit (see Rankings).
 
@@ -244,7 +245,7 @@ It checks everything that a single file decides on its own. Three checks need mo
       "additionalProperties": { "type": ["string", "number"] }
     },
     "rankings": {
-      "description": "ranking name -> ranking, run by query --rank and next",
+      "description": "ranking name -> ranking, run by next, and by query and index --rank",
       "type": "object",
       "propertyNames": { "pattern": "^[a-z][a-z0-9-]*$" },
       "additionalProperties": { "$ref": "#/$defs/ranking" }
@@ -273,7 +274,16 @@ It checks everything that a single file decides on its own. Three checks need mo
           "additionalProperties": { "enum": ["danger", "warn", "info", "ok", "final", "muted"] }
         },
         "hidden":     { "type": "boolean" },
-        "blocks":     { "type": "boolean" }
+        "blocks":     { "type": "boolean" },
+        "pairs":      {
+          "description": "other field -> { value of this field, or * for the rest -> the values the other field may hold beside it }",
+          "type": "object", "minProperties": 1,
+          "propertyNames": { "pattern": "^[a-z][a-z0-9-]*$" },
+          "additionalProperties": {
+            "type": "object", "minProperties": 1,
+            "additionalProperties": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } }
+          }
+        }
       },
       "allOf": [
         { "if": { "properties": { "type": { "const": "enum" } } },
@@ -282,6 +292,8 @@ It checks everything that a single file decides on its own. Three checks need mo
         { "if": { "not": { "properties": { "type": { "const": "number" } } } },
           "then": { "not": { "anyOf": [{ "required": ["min"] }, { "required": ["max"] }] } } },
         { "if": { "required": ["tones"] },
+          "then": { "properties": { "type": { "const": "enum" }, "repeatable": { "const": false } } } },
+        { "if": { "required": ["pairs"] },
           "then": { "properties": { "type": { "const": "enum" }, "repeatable": { "const": false } } } },
         { "if": { "required": ["blocks"] },
           "then": { "properties": { "type": { "const": "path" } } } },

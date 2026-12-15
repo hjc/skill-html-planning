@@ -32,7 +32,7 @@ node skills/html-planning/planr.js new /tmp/test-plan.html --title "Test" --temp
 
 A generated plan file contains **only semantic `<plan-*>` markup** — no inline CSS or JS. All styling and behavior arrives at runtime. The mechanism:
 
-1. `planr new` composes a plan from `templates/_shell.html` (the shared document whose `<head>` contains the **inline loader** — the one piece of JS that must live in the plan file) and a body template, filling `{{title}}`/`{{date}}`/`{{skillSubpath}}`/`{{body}}` via a zero-dep `{{var}}` substitution. The loader walks `location.pathname`, finds the `.claude` segment, and resolves `{plan-styles.css, plan-runtime.js}` from there. The skill's install subpath (e.g. `skills/html-planning`) is **baked into the loader at generation time** — `planr` derives it from `process.argv[1]` (its own invocation path, which preserves the symlinked `.claude/skills/<name>/` even though `__dirname` would resolve through the link to the source repo). This is why the skill **no longer needs a fixed folder name**: install it under any name within `.claude/skills/` and the generated plans point at it. If `planr` is run from a path with no `.claude` segment (e.g. editing the skill itself), it falls back to `skills/<its-own-folder-name>`. (Template *bodies* are read relative to `planr.js`'s own dir, so they resolve through the symlink to the source repo — plus from the consumer directory `.claude/planr-templates/`, which `resolveConsumerTemplateDir` derives from the same `argv[1]` `.claude` segment. `loadTemplates` merges the two through the pure `planTemplateIndex`: a consumer template shadows a skill one of the same name, and a consumer `_shell.html` throws.)
+1. `planr new` composes a plan from `templates/_shell.html` (the shared document whose `<head>` contains the **inline loader** — the one piece of JS that must live in the plan file) and a body template, filling `{{title}}`/`{{date}}`/`{{skillSubpath}}`/`{{skillHref}}`/`{{body}}` via a zero-dep `{{var}}` substitution. The loader (version 2, `data-planr-loader="2"`) tries three places in order until `plan-styles.css` loads, then loads `plan-runtime.js` from the same one: `data-skill-href` (the plan's relative path to the skill, which `cmdNew` computes through the pure `skillHrefFor`), the `.claude` segment of `location.pathname`, then `<dir>/.claude/<subpath>` for the page's directory and up to nine ancestors. The hint is what lets a plan outside `.claude` (`docs/plans/`, a `.plans/` mount) load with no failed request; version 1 had only the `.claude` rule and rendered unstyled anywhere else. `planr loader` (`planLoader`) replaces a document's loader element in place, byte-exact elsewhere, and `check` warns through `lintLoader` on a version-1 loader outside `.claude` or a hint that no longer reaches the skill. The loader's resolution order is tested in-process against a fake DOM (`tests/shell-loader.test.js`); **any change to the loader must also pass `npm run verify:loader`**, which loads plans in each location in a headless browser over `file://` and HTTP. The skill's install subpath (e.g. `skills/html-planning`) is **baked into the loader at generation time** — `planr` derives it from `process.argv[1]` (its own invocation path, which preserves the symlinked `.claude/skills/<name>/` even though `__dirname` would resolve through the link to the source repo). This is why the skill **no longer needs a fixed folder name**: install it under any name within `.claude/skills/` and the generated plans point at it. If `planr` is run from a path with no `.claude` segment (e.g. editing the skill itself), it falls back to `skills/<its-own-folder-name>`. (Template *bodies* are read relative to `planr.js`'s own dir, so they resolve through the symlink to the source repo — plus from the consumer directory `.claude/planr-templates/`, which `resolveConsumerTemplateDir` derives from the same `argv[1]` `.claude` segment. `loadTemplates` merges the two through the pure `planTemplateIndex`: a consumer template shadows a skill one of the same name, and a consumer `_shell.html` throws.)
 2. `plan-styles.css` is the dark, GitHub-inspired design system (CSS custom properties in `:root`, then component classes).
 3. `plan-runtime.js` defines a Web Component class per `<plan-*>` tag. Each `connectedCallback` reads attributes + existing `innerHTML` and rewrites `innerHTML` into styled markup that targets the CSS classes.
 
@@ -90,14 +90,19 @@ When adding a command: write the pure `plan*` core (throwing `PlanError`), add a
 - **`queryDocs` calls `checkStructure(html, { nesting: false })`, never `planCheck`.** It needs "does this balance", not
   the lints, and the lints are half the cost of a corpus scan. Nesting is off because a misnested element leaves
   `findElement` — and so every metadata read — intact, and a rendering defect must not hide a document from `next`.
-  A metadata problem is `check`'s to report; `query` never opens a second channel for it.
+  `problems` carries the rules a schema declares for the corpus (`pairs`) and the rules only a corpus can see (blocker
+  cycles); `queryDocs` returns them for every scanned document, matched or not. A value's own validity, a drifted
+  stamp and a missing blocker stay `check`'s to report, and `query` opens no channel for them.
 - **Nothing a corpus scan cannot use is dropped in silence.** Unreadable, not-a-plan-document and does-not-balance each
   become a `skipped` entry, printed to stderr so stdout stays exactly the result set, carried in the JSON payload, and
-  gated by `--strict`. A target that resolves to zero FILES is an error; a filter that matches zero documents is not.
+  gated by `--strict`. `problems` travel the same way (`problemReport`), and `strictFailure` is the one rule for what
+  `--strict` refuses on every corpus command. A target that resolves to zero FILES is an error; a filter that matches
+  zero documents is not.
 - **`query`, `next` and `wordy` take a `<dir|glob>` (`wordy` one or more), so they live in `NEEDS_TARGET`, not `NEEDS_FILE`.** Both of `main()`'s
   guards read those lists — the unknown-command check reads `COMMAND_FLAGS`, and a test holds
   `NEEDS_FILE` ∪ `NEEDS_TARGET` ∪ `templates` to its keys — and the missing-argument check prints
-  "requires a `<file>` argument", which is false for a directory.
+  "requires a `<file>` argument", which is false for a directory. `index` is in `NEEDS_TARGET` too: its `<dir|glob>`
+  comes first, then a `<file>` and an `<address>`, and `main()` holds it to exactly three positionals.
 - **`next` is driven only by a named ranking.** There is no implicit order: a prioritisation policy in `planr.js` is a
   field vocabulary in `planr.js`, which the schema owns. An empty queue exits **0** — a caller polling "is there
   anything to do" must be able to tell nothing from broken.
@@ -105,7 +110,21 @@ When adding a command: write the pure `plan*` core (throwing `PlanError`), add a
   resolution rule. `queryDocs` reads a target from the scanned `docs` or through the injected `readDoc`, once per run;
   `lintBlockers` takes the same `readDoc`, so "missing" is `readDoc(p) === null` for both — the cores take the filesystem as a function and never touch `fs`. A
   missing target is `check`'s to warn on; `query` never reports it. No git history is consulted.
-- **No index, no cache.** `query` reads the documents. Measured on a 142-document, 8 MB corpus: ~230 ms wall clock,
+- **One selection path.** `runQuery` composes the CLI's filters with a ranking and calls `queryDocs`; `planQuery`,
+  `planNext` and `planIndex` all select through it, so the three cannot drift on how a flag overrides a ranking.
+- **`pairs` is ONE rule.** `pairProblems(schema, rec)` reads the resolved record — so a header, path or default value is
+  held to it like a `<plan-meta>` one — and has two callers: `lintPairs` (`check`) and `queryDocs`. `parseSchema`
+  checks a pairing's shape; `validateSchemaRefs` checks the paired field and its values on the MERGE.
+- **One cycle algorithm.** `findCycles(graph)` takes `Map(docKey -> [target path])` and is called by `queryDocs` (the
+  scanned documents) and `lintCycles` (every document reachable from the checked one through `readDoc`). Both build
+  edges with `blockerTargets` + `blockerPath`, key nodes with `docKey`, and word a cycle through `cycleText`.
+- **`index` replaces only its own table.** The table it writes carries `INDEX_ATTR` (`data-planr-index`); a re-run
+  finds the section's OWN marked table (`ownElements`) and replaces it in place, refusing two. `relativeHref` is pure
+  and reads no working directory, which is why `cmdIndex` resolves the corpus, the document and the target to
+  absolute forward-slash paths before calling the core, and maps skipped files and problems back to the paths as given.
+  `--check` and the no-op write share ONE notion of "current" (`html === before`); keep them on that one test.
+- **No index, no cache.** `query` reads the documents. (`planr index` writes a table INTO a document for a reader; it
+  is not a cache anything reads back.) Measured on a 142-document, 8 MB corpus: ~230 ms wall clock,
   ~70 ms of which is Node's own startup. Re-measure before proposing one.
 
 ## Adding or changing a component
