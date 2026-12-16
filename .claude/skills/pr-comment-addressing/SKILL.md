@@ -1,5 +1,7 @@
 ---
 name: pr-comment-addressing
+metadata:
+  internal: true
 description: Pull reviewer comments off one or more GitHub PRs with the `gh` CLI, apply them as a work list, and reply to each thread with the commit that fixed it. Use when acting on review feedback that has come back on a PR or a stack of PRs.
 ---
 

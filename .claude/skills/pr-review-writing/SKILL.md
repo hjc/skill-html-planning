@@ -1,5 +1,7 @@
 ---
 name: pr-review-writing
+metadata:
+  internal: true
 description: Describe a branch to its reviewers. `pr` mode (the default) writes the GitHub PR title and body and opens the PR; `deep-dive` mode writes a long-form HTML review document. Use when asked to open a PR, write a PR title, description or body, or (deep-dive, only when asked) a review doc or reviewer brief. Not for replying to review threads (`pr-comment-addressing`).
 ---
 
