@@ -311,6 +311,15 @@ planr index .claude/plans/projects .claude/plans/index.html projects --fields ti
 
 `--format json` is the machine surface: one record per document with every resolved field and its source. An empty queue exits 0, so "nothing to do" is distinguishable from "broken".
 
+## What's new in 1.6.0
+
+**Plans have a light theme**
+
+- **Light and dark.** A plan now follows the system's setting. Nothing in a plan file changes: every existing plan picks it up with the new `plan-styles.css` and `plan-runtime.js`. Dark looks exactly as it did.
+- **A Theme setting in the gear:** System, Light or Dark, kept with the reader's other view settings.
+- **Code and diagrams follow**, and redraw live when the theme changes.
+- **An app that shows a plan can choose its theme:** serve the page with `data-theme="light"` or `"dark"` on `<html>`, or message the frame it sits in, which works on a sandboxed frame too: `frame.contentWindow.postMessage({ type: 'plan-theme', theme: 'light' }, '*')`. `'system'` hands the choice back.
+
 ## What's new in 1.5.0
 
 **Generated indexes and corpus rules; `next` takes `query`'s filters; templates link their code**

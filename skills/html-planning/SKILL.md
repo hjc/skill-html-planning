@@ -1,7 +1,7 @@
 ---
 name: html-planning
 description: Format implementation plans, PRDs, BSDs, and design documents as interactive HTML using a Web Component DSL — instead of verbose hand-written CSS/HTML. Use when asked to produce or format any plan or design document as an HTML file.
-version: 1.5.0
+version: 1.6.0
 ---
 
 # html-planning
@@ -930,4 +930,6 @@ A plan that never moves loads on the first try with no failed request. A plan yo
 find docs/plans -name '*.html' -exec node .claude/skills/html-planning/planr.js loader {} \;
 ```
 
-Every rendered plan also gets a **view-settings gear** (floating, top-right) injected by the runtime, with per-reader toggles persisted via `localStorage`: **"Wrap long lines"** (soft-wraps code/diff blocks), **"Side-panel navigation"** (**on by default** — a left **side-panel tree** listing every section at every depth; turning it off falls back to the two-level top nav), **"Start sections collapsed"**, and **"Full-width content"** (drops the centered reading cap so content fills the available width). A toggle the reader has never touched tracks its default, so changing a default reaches everyone who hasn't opted out. The panel is runtime-injected from the live section tree and drawn as a file-tree with connector guides; it has a header with a collapse control, collapses to a floating opener, is resizable by dragging its right edge, and on narrow screens overlays full-screen. A single scroll-spy highlights the active section in whichever view is showing. This is all automatic; you don't author it, and you shouldn't hand-roll your own settings UI or navigation tree.
+Every rendered plan also gets a **view-settings gear** (floating, top-right) injected by the runtime, with per-reader settings persisted via `localStorage`: **"Theme"** (System, Light or Dark; System by default), **"Wrap long lines"** (soft-wraps code/diff blocks), **"Side-panel navigation"** (**on by default** — a left **side-panel tree** listing every section at every depth; turning it off falls back to the two-level top nav), **"Start sections collapsed"**, and **"Full-width content"** (drops the centered reading cap so content fills the available width). A toggle the reader has never touched tracks its default, so changing a default reaches everyone who hasn't opted out. The panel is runtime-injected from the live section tree and drawn as a file-tree with connector guides; it has a header with a collapse control, collapses to a floating opener, is resizable by dragging its right edge, and on narrow screens overlays full-screen. A single scroll-spy highlights the active section in whichever view is showing. This is all automatic; you don't author it, and you shouldn't hand-roll your own settings UI or navigation tree.
+
+**Plans are read in light and in dark.** Template CSS takes every colour from the tokens in `plan-styles.css` (`var(--text)`, `var(--surface)`, …), never a literal, or it breaks in one of them. An app that shows plans can set the theme: `data-theme="light"` or `"dark"` on `<html>` as it serves the page, or `postMessage({ type: 'plan-theme', theme: 'light' }, '*')` to the plan's frame (`'system'` hands it back).
