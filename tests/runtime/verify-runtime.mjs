@@ -1,6 +1,6 @@
 // `npm run verify:runtime` — the required check for any plan-runtime.js or
 // plan-styles.css change. Loads examples/sample-plan.html in a headless browser
-// twice, through verify-diagrams.mjs and then verify-theme.mjs:
+// twice, through verify-diagrams.mjs, verify-theme.mjs and then verify-nav.mjs:
 //
 //   1. over file://, and
 //   2. through serve-split.mjs, which pauses the HTML mid-diagram so the runtime
@@ -22,7 +22,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SKILL_DIR = resolve(HERE, '..', '..', 'skills', 'html-planning');
 const PAGE = 'examples/sample-plan.html';
-const ASSERTIONS = ['verify-diagrams.mjs', 'verify-theme.mjs'];
+const ASSERTIONS = ['verify-diagrams.mjs', 'verify-theme.mjs', 'verify-nav.mjs'];
 const BROWSER = process.env.BROWSER_MJS || join(homedir(), '.claude', 'skills', 'browser-automation', 'browser.mjs');
 
 if (!existsSync(BROWSER)) {

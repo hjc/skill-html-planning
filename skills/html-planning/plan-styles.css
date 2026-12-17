@@ -29,7 +29,6 @@
   --purple-dim: #8957e533;
   --cyan: #39d2c0;
   --shadow-panel: 0 8px 24px #00000066;
-  --shadow-button: 0 2px 8px #0000004d;
   /* Diagram nodes: raised above --surface, with a border that stands out. */
   --node: #2d333b;
   --node-2: #3a414b;
@@ -76,7 +75,6 @@
     --purple-dim: #8250df1a;
     --cyan: #0f6b73;
     --shadow-panel: 0 8px 24px #8c959f40;
-    --shadow-button: 0 2px 8px #8c959f33;
     --node: #e3e8ed;
     --node-2: #d8dee4;
     --node-3: #f0f3f6;
@@ -117,7 +115,6 @@
   --purple-dim: #8250df1a;
   --cyan: #0f6b73;
   --shadow-panel: 0 8px 24px #8c959f40;
-  --shadow-button: 0 2px 8px #8c959f33;
   --node: #e3e8ed;
   --node-2: #d8dee4;
   --node-3: #f0f3f6;
@@ -180,7 +177,7 @@ plan-nav {
   z-index: 100;
   background: var(--surface);
   border-bottom: 1px solid var(--border);
-  padding: 0 24px;
+  padding: 0 64px 0 24px;   /* right: room for the gear, so no link runs under it */
   align-items: center;
   gap: 4px;
   flex-wrap: wrap;
@@ -1029,7 +1026,8 @@ details[open] summary::before { transform: rotate(90deg); }
 summary::-webkit-details-marker { display: none; }
 details > :not(summary) { padding: 0 16px 16px; }
 
-/* ── View settings (floating gear + panel) ───────────── */
+/* ── View settings (gear + panel) ──────────────────────
+   In the top nav's right end, or at the foot of the side rail (below). */
 .plan-settings {
   position: fixed;
   top: 14px;
@@ -1064,6 +1062,8 @@ details > :not(summary) { padding: 0 16px 16px; }
   top: 44px;
   right: 0;
   min-width: 210px;
+  max-height: calc(100vh - 56px);
+  overflow: auto;
   background: var(--surface-2);
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -1128,25 +1128,35 @@ html.plan-wrap plan-code {
 }
 
 /* ── Side-panel navigation tree ───────────────────────── */
-:root { --tree-width: 260px; }
+/* The rail is a slim strip down the left edge with the contents button at its
+   top and the gear at its foot. The page reserves its width, so neither button
+   ever covers the plan. The open panel lies over the rail and carries both
+   buttons in the same two places. */
+:root { --tree-width: 220px; --rail-width: 40px; }
+.plan-rail {
+  display: none; position: fixed; top: 0; left: 0; bottom: 0;
+  width: var(--rail-width); padding: 6px 0; justify-content: center; align-items: flex-start;
+  background: var(--surface); border-right: 1px solid var(--border); z-index: 85;
+}
 .plan-tree {
-  display: none; position: fixed; top: 0; left: 0;
-  width: var(--tree-width); height: 100vh; overflow: auto;
+  display: none; position: fixed; top: 0; left: 0; bottom: 0;
+  width: min(var(--tree-width), calc(100vw - 48px)); flex-direction: column;
   background: var(--surface); border-right: 1px solid var(--border); z-index: 90;
 }
 .plan-tree ul { list-style: none; margin: 0; padding: 0; }
 .plan-tree li { margin: 0; }   /* reset the base 4px li margin — gaps would break the guide lines */
 /* Outline the whole tree. margin-top:0 so the border-left meets the header's
    bottom border (they form a ┬), i.e. the outline connects at the very top. */
-.plan-tree > ul { margin: 0 10px 40px; padding: 8px 0 2px 8px; border-left: 1px solid var(--border); }
+.plan-tree > .tree-scroll { flex: 1; min-height: 0; overflow: auto; }
+.plan-tree .tree-scroll > ul { margin: 0 8px 12px; padding: 4px 0 2px 4px; border-left: 1px solid var(--border); }
 
-/* Header bar: a title + collapse control, sticky so it stays put while the tree scrolls. */
+/* Header: the collapse control, where the rail has its opener, and a title. */
 .plan-tree .tree-head {
-  position: sticky; top: 0; z-index: 1;
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 11px 12px; gap: 8px;
-  background: var(--surface); border-bottom: 1px solid var(--border);
+  display: flex; align-items: center;
+  padding: 5px; gap: 4px; border-bottom: 1px solid var(--border);
 }
+/* Footer: the gear's place. */
+.plan-tree .tree-foot { height: 40px; border-top: 1px solid var(--border); }
 .plan-tree .tree-head-title {
   font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px;
   font-weight: 600; color: var(--text-muted);
@@ -1165,15 +1175,15 @@ html.plan-wrap plan-code {
 
 /* Row = fixed caret slot + label, so labels line up whether or not a row has a caret. */
 .plan-tree .tree-row { display: flex; align-items: center; }
-.plan-tree a { flex: 1; padding: 3px 6px; border-radius: 6px; color: var(--text-muted); font-size: 13px; text-decoration: none; }
+.plan-tree a { flex: 1; min-width: 0; padding: 2px 5px; border-radius: 4px; color: var(--text-muted); font-size: 12px; line-height: 18px; overflow-wrap: break-word; text-decoration: none; }
 .plan-tree a:hover { color: var(--text); background: var(--surface-2); }
 .plan-tree a.active { color: var(--accent); }
-.plan-tree .tree-num { color: var(--text-muted); font-size: 11px; margin-right: 5px; }
+.plan-tree .tree-num { color: var(--text-muted); font-size: 11px; margin-right: 2px; }
 
 /* Right-aligned caret: expand/collapse a row's children (has-children rows only).
    The chevron points down when open, rotates to point right when collapsed. */
 .plan-tree .tree-caret {
-  flex: none; width: 20px; height: 20px; margin-left: 2px; padding: 0;
+  flex: none; width: 18px; height: 18px; padding: 0;
   display: inline-flex; align-items: center; justify-content: center;
   border: none; border-radius: 4px; background: transparent;
   color: var(--text-muted); cursor: pointer;
@@ -1184,39 +1194,39 @@ html.plan-wrap plan-code {
 
 /* Nested items hang off an indented connector — a vertical line with a ├ tick,
    and a └ at the last child so the line stops and flows into any nested group. */
-.plan-tree li > ul { padding-left: 14px; }
+.plan-tree li > ul { padding-left: 12px; }
 .plan-tree li li { position: relative; }
 .plan-tree li li::before {
   content: ''; position: absolute; left: -7px; top: 0; bottom: 0;
   border-left: 1px solid var(--border);
 }
-.plan-tree li li:last-child::before { bottom: auto; height: 14px; }   /* └ : line stops at the tick */
+.plan-tree li li:last-child::before { bottom: auto; height: 11px; }   /* └ : line stops at the tick */
 .plan-tree li li::after {
-  content: ''; position: absolute; left: -7px; top: 14px; width: 7px;
+  content: ''; position: absolute; left: -7px; top: 11px; width: 7px;
   border-top: 1px solid var(--border);
 }
 .plan-tree li.collapsed > ul { display: none; }
 .plan-tree .tree-resize { position: absolute; top: 0; right: 0; width: 6px; height: 100%; cursor: col-resize; }
-.tree-opener {
-  display: none; position: fixed; top: 12px; left: 12px; z-index: 95;
-  width: 34px; height: 34px; border-radius: 8px;
-  background: var(--surface-2); border-color: var(--border);
-  box-shadow: var(--shadow-button);
-}
 
-/* Sidebar mode: hide the top nav, then reserve the panel's column by padding the
-   whole body. Padding (not per-element margin) means main's `margin: 0 auto` still
-   centers within the *remaining* space, so the full-width vs centered choice below
-   behaves the same with or without the panel. */
+/* Sidebar mode: hide the top nav, then reserve the panel's column (or the rail's)
+   by padding the whole body. Padding (not per-element margin) means main's
+   `margin: 0 auto` still centers within the *remaining* space, so the full-width
+   vs centered choice below behaves the same with or without the panel. */
 html.plan-sidebar plan-nav { display: none; }
-html.plan-sidebar .plan-tree { display: block; }
+html.plan-sidebar .plan-rail { display: flex; }
+html.plan-sidebar .plan-tree { display: flex; }
 html.plan-sidebar body { padding-left: var(--tree-width); }
-/* Panel collapsed: hide it, reclaim the column, reveal the opener. */
 html.plan-sidebar.tree-collapsed .plan-tree { display: none; }
-html.plan-sidebar.tree-collapsed body { padding-left: 0; }
-html.plan-sidebar.tree-collapsed .tree-opener { display: block; }
-/* Narrow: the panel overlays full-screen instead of reserving a column. */
-@media (max-width: 700px) {
-  html.plan-sidebar .plan-tree { width: 100vw; }
-  html.plan-sidebar body { padding-left: 0; }
+html.plan-sidebar.tree-collapsed body { padding-left: var(--rail-width); }
+/* The gear stands at the foot of the rail, and of the open panel over it. */
+html.plan-sidebar .plan-settings { top: auto; right: auto; bottom: 6px; left: 5px; }
+html.plan-sidebar .plan-settings-gear { width: 28px; height: 28px; }
+html.plan-sidebar .plan-settings-panel { top: auto; right: auto; bottom: 36px; left: 0; }
+/* Narrow (TREE_NARROW in plan-runtime.js is the same width): the page always
+   keeps the rail, and the panel opens over the page only while it is in use. */
+@media (max-width: 900px) {
+  html.plan-sidebar body, html.plan-sidebar.tree-collapsed body { padding-left: var(--rail-width); }
+  html.plan-sidebar .plan-tree { display: none; }
+  html.plan-sidebar.tree-open .plan-tree { display: flex; box-shadow: var(--shadow-panel); }
+  html.plan-sidebar main { padding-left: 16px; padding-right: 16px; }
 }

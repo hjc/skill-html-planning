@@ -311,6 +311,14 @@ planr index .claude/plans/projects .claude/plans/index.html projects --fields ti
 
 `--format json` is the machine surface: one record per document with every resolved field and its source. An empty queue exits 0, so "nothing to do" is distinguishable from "broken".
 
+## What's new in 1.6.1
+
+**The contents panel and the gear stay out of the plan's way**
+
+- **Nothing floats over the text.** The contents button and the gear sit on a slim rail down the left edge, which the page leaves room for. With the panel open, the gear is at its foot; with the top nav, it is inside the bar.
+- **A narrow page starts with the contents closed.** At 900px and under, the panel opens over part of the page and closes when a section is picked, on a click outside or on Escape. It no longer fills the screen.
+- **A more compact panel:** 220px wide instead of 260px, with tighter rows, and it can be dragged down to 160px. A width the reader already chose is kept.
+
 ## What's new in 1.6.0
 
 **Plans have a light theme**
