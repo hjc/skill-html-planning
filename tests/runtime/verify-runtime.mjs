@@ -1,6 +1,6 @@
 // `npm run verify:runtime` — the required check for any plan-runtime.js or
 // plan-styles.css change. Loads examples/sample-plan.html in a headless browser
-// twice, through verify-diagrams.mjs:
+// twice, through verify-diagrams.mjs and then verify-theme.mjs:
 //
 //   1. over file://, and
 //   2. through serve-split.mjs, which pauses the HTML mid-diagram so the runtime
@@ -22,7 +22,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SKILL_DIR = resolve(HERE, '..', '..', 'skills', 'html-planning');
 const PAGE = 'examples/sample-plan.html';
-const ASSERTIONS = join(HERE, 'verify-diagrams.mjs');
+const ASSERTIONS = ['verify-diagrams.mjs', 'verify-theme.mjs'];
 const BROWSER = process.env.BROWSER_MJS || join(homedir(), '.claude', 'skills', 'browser-automation', 'browser.mjs');
 
 if (!existsSync(BROWSER)) {
@@ -30,8 +30,8 @@ if (!existsSync(BROWSER)) {
   process.exit(1);
 }
 
-function load(label, url) {
-  const r = spawnSync(process.execPath, [BROWSER, url, '--script', ASSERTIONS], { encoding: 'utf8', timeout: 180000 });
+function run(script, label, url) {
+  const r = spawnSync(process.execPath, [BROWSER, url, '--script', join(HERE, script)], { encoding: 'utf8', timeout: 180000 });
   const out = `${r.stdout || ''}${r.stderr || ''}`;
   const start = out.indexOf('{', out.indexOf('script'));
   const end = out.indexOf('console errors/warnings');
@@ -40,12 +40,15 @@ function load(label, url) {
   const consoleClean = /console errors\/warnings \(0\)/.test(out);
   const pass = result && result.pass;
   const ok = !!pass && Object.values(pass).every((v) => v === true) && consoleClean;
-  console.log(`${ok ? 'PASS' : 'FAIL'}  ${label}  ${url}`);
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${label}  ${script}  ${url}`);
   if (!ok) {
     console.log(pass ? JSON.stringify({ pass, consoleClean }, null, 2) : out);
   }
   return ok;
 }
+
+// Every script runs, so one failure never hides another.
+const load = (label, url) => ASSERTIONS.map((script) => run(script, label, url)).every(Boolean);
 
 function startServer() {
   return new Promise((resolveUrl, reject) => {

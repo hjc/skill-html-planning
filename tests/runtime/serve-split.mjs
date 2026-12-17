@@ -17,6 +17,8 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '
 
 const server = createServer((req, res) => {
   const rel = decodeURIComponent(req.url.split('?')[0]).replace(/^\/+/, '');
+  // The browser asks for this by itself; a 404 would log a console error the checks count.
+  if (rel === 'favicon.ico') { res.writeHead(204).end(); return; }
   const file = join(root, rel);
   if (rel.includes('..') || !existsSync(file) || statSync(file).isDirectory()) {
     res.writeHead(404);

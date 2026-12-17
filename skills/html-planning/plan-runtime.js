@@ -4,6 +4,40 @@
    Loaded by the inline loader in each plan HTML file.
    ═══════════════════════════════════════════════════════════ */
 
+/* ── Theme ────────────────────────────────────────────── */
+// "system" follows prefers-color-scheme, which plan-styles.css answers by
+// itself; "light" and "dark" force a palette through data-theme on <html>.
+// The page opens on the reader's stored choice, else the data-theme it was
+// served with, else the system's. After that the latest word wins: the gear's
+// Theme setting, which is stored, or a host page that frames this one:
+//
+//   frame.contentWindow.postMessage({ type: 'plan-theme', theme: 'light' }, '*')
+//
+// A message works on a sandboxed frame, whose document the host cannot reach.
+// It is accepted only from the direct parent, and never stored.
+const PLAN_SETTINGS_KEY = 'plan-view-settings';   // also the view settings' key, below
+const THEMES = { system: 'System', light: 'Light', dark: 'Dark' };
+const _isTheme = (t) => Object.prototype.hasOwnProperty.call(THEMES, t);
+const _systemLight = window.matchMedia('(prefers-color-scheme: light)');
+const _themeListeners = [];
+let _theme = [_readView().theme, document.documentElement.getAttribute('data-theme')].find(_isTheme) || 'system';
+
+function _resolvedTheme() {
+  return _theme === 'system' ? (_systemLight.matches ? 'light' : 'dark') : _theme;
+}
+function _applyTheme(theme) {
+  _theme = theme;
+  if (theme === 'system') document.documentElement.removeAttribute('data-theme');
+  else document.documentElement.setAttribute('data-theme', theme);
+  _themeListeners.forEach((f) => f());
+}
+_applyTheme(_theme);
+_systemLight.addEventListener('change', () => { if (_theme === 'system') _applyTheme('system'); });
+window.addEventListener('message', (e) => {
+  if (window.parent === window || e.source !== window.parent) return;
+  if (e.data && e.data.type === 'plan-theme' && _isTheme(e.data.theme)) _applyTheme(e.data.theme);
+});
+
 /* ── plan-header ──────────────────────────────────────── */
 // Header status → tone. A copy of planr's HEADER_STATUS_TONES (a test asserts
 // the two agree); a status with no entry draws an uncoloured dot.
@@ -556,39 +590,55 @@ const _MERMAID_DIAGRAM_TYPES = [
   'gitGraph', 'c4', 'sankey', 'packet', 'block', 'radar', 'architecture',
 ];
 
+// Theme the diagrams from the plan's own CSS custom properties so they match
+// the design system instead of mermaid's stock palette. Mermaid bakes colours
+// into each SVG, so a theme change means initialising again and re-rendering.
+function _initMermaid() {
+  const css = getComputedStyle(document.documentElement);
+  const v = (name) => css.getPropertyValue(name).trim();
+  window.mermaid.initialize({
+    startOnLoad: false,
+    securityLevel: 'strict',
+    theme: 'base',
+    ...Object.fromEntries(_MERMAID_DIAGRAM_TYPES.map((t) => [t, { useMaxWidth: false }])),
+    themeVariables: {
+      darkMode: _resolvedTheme() === 'dark',
+      // Canvas matches the panel; nodes use a distinctly *elevated* gray with a
+      // strong border so boxes clearly stand off it (the design-system surfaces
+      // are too close to one another to separate).
+      background: v('--surface'),
+      mainBkg: v('--node'),
+      primaryColor: v('--node'),
+      primaryBorderColor: v('--node-border'),
+      primaryTextColor: v('--text'),
+      secondaryColor: v('--node-2'),
+      secondaryBorderColor: v('--node-border'),
+      tertiaryColor: v('--node-3'),
+      tertiaryBorderColor: v('--node-border'),
+      lineColor: v('--text-muted'),
+      fontFamily: v('--font'),
+      fontSize: '14px',
+    },
+  });
+}
+
+// The theme the diagrams on the page were last drawn in. A change that leaves
+// it alone ("system" to the theme the system already has) redraws nothing.
+let _mermaidTheme = null;
+_themeListeners.push(() => {
+  if (_mermaidTheme === null || _mermaidTheme === _resolvedTheme()) return;
+  _mermaidTheme = _resolvedTheme();
+  _initMermaid();
+  document.querySelectorAll('plan-diagram').forEach((d) => { if (d._draw) d._draw(); });
+});
+
 function _ensureMermaid() {
   if (_mermaidPromise) return _mermaidPromise;
   _mermaidPromise = new Promise((resolve, reject) => {
     const init = () => {
       if (!window.mermaid) { reject(new Error('mermaid unavailable')); return; }
-      // Theme the diagrams from the plan's own CSS custom properties so they
-      // match the design system instead of mermaid's stock palette.
-      const css = getComputedStyle(document.documentElement);
-      const v = (name, fallback) => (css.getPropertyValue(name).trim() || fallback);
-      window.mermaid.initialize({
-        startOnLoad: false,
-        securityLevel: 'strict',
-        theme: 'base',
-        ...Object.fromEntries(_MERMAID_DIAGRAM_TYPES.map((t) => [t, { useMaxWidth: false }])),
-        themeVariables: {
-          darkMode: true,
-          // Canvas matches the panel; nodes use a distinctly *elevated* gray
-          // with a bright border so boxes clearly stand off the dark surface
-          // (the design-system surfaces are all near-black and don't separate).
-          background: v('--surface', '#161b22'),
-          mainBkg: '#2d333b',
-          primaryColor: '#2d333b',
-          primaryBorderColor: '#6e7681',
-          primaryTextColor: v('--text', '#e6edf3'),
-          secondaryColor: '#3a414b',
-          secondaryBorderColor: '#6e7681',
-          tertiaryColor: '#262c34',
-          tertiaryBorderColor: '#6e7681',
-          lineColor: v('--text-muted', '#8b949e'),
-          fontFamily: v('--font', 'sans-serif'),
-          fontSize: '14px',
-        },
-      });
+      _mermaidTheme = _resolvedTheme();
+      _initMermaid();
       resolve(window.mermaid);
     };
     if (window.mermaid) { init(); return; }
@@ -640,14 +690,21 @@ class PlanDiagram extends HTMLElement {
       return;
     }
 
-    _ensureMermaid().then((mermaid) => {
-      mermaid.render('plan-mmd-' + (_diagramSeq++), src)
+    // Called again on a theme change. The old drawing stays until the new one
+    // is ready, and a drawing overtaken by a later one is dropped.
+    let latest = 0;
+    this._draw = () => {
+      const mine = ++latest;
+      return _ensureMermaid().then((mermaid) => mermaid.render('plan-mmd-' + (_diagramSeq++), src)
         .then(({ svg }) => {
+          if (mine !== latest) return;
           target.removeAttribute('aria-busy');
           target.innerHTML = svg;
         })
-        .catch((err) => fail('Diagram failed to render: ' + (err && err.message || err)));
-    }).catch(() => fail('Could not load the diagram library (offline?).'));
+        .catch((err) => { if (mine === latest) fail('Diagram failed to render: ' + (err && err.message || err)); }),
+      () => fail('Could not load the diagram library (offline?).'));
+    };
+    this._draw();
   }
 }
 
@@ -874,11 +931,14 @@ function _initTreeResize(aside) {
 // toggles, by acting on the tree. `default` is the value used until the reader
 // makes a choice; choices persist to localStorage so they stick across reloads
 // and other plans on the same origin. Read them through _viewSetting().
-const PLAN_SETTINGS_KEY = 'plan-view-settings';
+// A setting with `options` ({value: label}) is a choice, drawn as a select; its
+// `apply` takes the value, and `current` reads the one in force.
 const PLAN_SETTINGS = [
   {
     title: 'View',
     settings: [
+      { key: 'theme', label: 'Theme', options: THEMES, default: 'system',
+        current: () => _theme, apply: _applyTheme },
       { key: 'wrap', label: 'Wrap long lines', default: false,
         apply: (on) => document.documentElement.classList.toggle('plan-wrap', !!on) },
       { key: 'fullWidth', label: 'Full-width content', default: false,
@@ -907,22 +967,29 @@ function _initPlanSettings() {
   // default. Only the toggled key is persisted (see the change handler), so an
   // untouched setting keeps tracking its default rather than freezing it.
   const current = {};
-  allSettings.forEach(s => { current[s.key] = !!_viewSetting(s.key); });
+  const toggles = allSettings.filter(s => !s.options);
+  toggles.forEach(s => { current[s.key] = !!_viewSetting(s.key); });
 
-  // Apply up front (before any UI) so there's no flash.
-  allSettings.forEach(s => s.apply(current[s.key]));
+  // Apply up front (before any UI) so there's no flash. The theme was applied
+  // as this file loaded.
+  toggles.forEach(s => s.apply(current[s.key]));
 
   const GEAR_SVG = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>';
 
-  // One titled group per bucket; each row is a labeled checkbox.
+  // One titled group per bucket; each row is a labeled checkbox or select.
+  const row = (s) => s.options
+    ? `<label class="plan-settings-row">
+            <span>${s.label}</span>
+            <select data-setting="${s.key}">${Object.entries(s.options).map(([value, label]) => `<option value="${value}">${label}</option>`).join('')}</select>
+          </label>`
+    : `<label class="plan-settings-row">
+            <input type="checkbox" data-setting="${s.key}"${current[s.key] ? ' checked' : ''}>
+            <span>${s.label}</span>
+          </label>`;
   const groups = PLAN_SETTINGS.map(g =>
     `<div class="plan-settings-group">
        <div class="plan-settings-title">${g.title}</div>
-       ${g.settings.map(s =>
-         `<label class="plan-settings-row">
-            <input type="checkbox" data-setting="${s.key}"${current[s.key] ? ' checked' : ''}>
-            <span>${s.label}</span>
-          </label>`).join('')}
+       ${g.settings.map(row).join('')}
      </div>`
   ).join('');
 
@@ -956,6 +1023,16 @@ function _initPlanSettings() {
       current[key] = input.checked;
       if (setting) setting.apply(input.checked);
       _writeView({ [key]: input.checked });
+    });
+  });
+  root.querySelectorAll('select[data-setting]').forEach(select => {
+    const setting = allSettings.find(s => s.key === select.dataset.setting);
+    const show = () => { select.value = setting.current(); };
+    show();
+    _themeListeners.push(show);   // a host page can change it too
+    select.addEventListener('change', () => {
+      setting.apply(select.value);
+      _writeView({ [setting.key]: select.value });
     });
   });
   document.addEventListener('click', (e) => {
