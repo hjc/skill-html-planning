@@ -32,7 +32,7 @@ Before writing, run these and capture the actuals (do not write from memory — 
 git rev-parse --abbrev-ref HEAD
 git log --oneline -15
 git status --porcelain
-git diff --stat master..HEAD
+git diff --stat main..HEAD
 npm test
 ```
 

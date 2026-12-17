@@ -22,7 +22,7 @@ The caller names the mode. **With none named, run `pr`.** Run `deep-dive` only w
 
 Ground every claim in the actual diff, never in assumptions.
 
-1. **Find the base.** It is `master`, or for a stacked branch the parent with an open PR. Branches here stack often, so check: `gh pr list --state open --json number,headRefName,baseRefName` shows the chain, and `git merge-base origin/master HEAD` with the branch's history shows where it forked. `git fetch origin` first and use `origin/<base>` throughout, never a possibly stale local branch; name the base in the output.
+1. **Find the base.** It is `main`, or for a stacked branch the parent with an open PR. Branches here stack often, so check: `gh pr list --state open --json number,headRefName,baseRefName` shows the chain, and `git merge-base origin/main HEAD` with the branch's history shows where it forked. `git fetch origin` first and use `origin/<base>` throughout, never a possibly stale local branch; name the base in the output.
 2. **Enumerate the branch.** `git log --oneline origin/<base>..HEAD` for the commit narrative, `git diff --stat origin/<base>...HEAD` for the churn. The diff is always three-dot: it starts at the fork point, as GitHub's does, so commits the base gained since never appear reversed. Capture the full diff into `.tmp/` and read it.
 3. **On a large branch, sample.** Read the `--stat` and the log to find the load-bearing files, read those in full, and skim the rest by diff header. `planr.js` is one large file: read the changed functions and their callers, not the whole file.
 4. **Read the code around the diff.** Open the changed `plan*` cores, `cmd*` shells, runtime components and tests so the description matches what the code means, not only what moved.

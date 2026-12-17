@@ -102,7 +102,7 @@ gh pr list --repo $OWNER/$REPO --state open \
   --jq '.[] | "\(.number) \(.headRefName) -> \(.baseRefName)"'
 ```
 
-Read the chain off that: the PR whose base is the trunk (`master`) is the bottom, and each one above targets the branch below it. Then tally:
+Read the chain off that: the PR whose base is the trunk (`main`) is the bottom, and each one above targets the branch below it. Then tally:
 
 ```bash
 for PR in <numbers from the chain>; do
@@ -173,7 +173,7 @@ Reply content:
 
 Then **stop**. The human resolves.
 
-**A rebase after replying strands every SHA you posted.** Rewritten commits stay reachable from the PR, so the links do not 404 — they point at commits that are no longer on any branch. Not worth re-posting a batch of replies over, but say so when it happens rather than letting a reviewer find it. If a rebase onto `master` (or the stack's lower branch) is already planned, do it **before** the reply pass, not after.
+**A rebase after replying strands every SHA you posted.** Rewritten commits stay reachable from the PR, so the links do not 404 — they point at commits that are no longer on any branch. Not worth re-posting a batch of replies over, but say so when it happens rather than letting a reviewer find it. If a rebase onto `main` (or the stack's lower branch) is already planned, do it **before** the reply pass, not after.
 
 ## Phase 5: Report
 
