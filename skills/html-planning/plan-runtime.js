@@ -809,6 +809,10 @@ if (document.readyState === 'loading') {
 // Runtime-injected full-depth section tree (like the settings gear). Shown by
 // default; the `.plan-sidebar` gear toggle swaps between it and the top nav.
 function _initPlanTree() {
+  const rail = document.createElement('div');   // also the gear's place, so a plan with no sections has it
+  rail.className = 'plan-rail';
+  document.body.appendChild(rail);
+
   // Per-item collapse: a right-aligned caret on every row that has children
   // toggles `.collapsed` on its <li> (CSS hides the child <ul>). The initial
   // state honors the "Start sections collapsed" view setting.
@@ -848,12 +852,15 @@ function _initPlanTree() {
     return ul;
   };
   const tree = build(document.querySelector('main'));
-  if (!tree) return;
+  if (!tree) { document.documentElement.classList.add('tree-collapsed'); return; }   // the rail alone, no empty column
   const aside = document.createElement('aside');
   aside.className = 'plan-tree';
-  aside.appendChild(tree);
+  const scroll = document.createElement('div');
+  scroll.className = 'tree-scroll';
+  scroll.appendChild(tree);
+  aside.appendChild(scroll);
   document.body.appendChild(aside);
-  _initTreePanel(aside);   // collapse/expand + resize (steps 3-4)
+  _initTreePanel(aside, rail);   // open/collapse + resize
 }
 
 function _readView() {
@@ -874,7 +881,12 @@ function _viewSetting(key) {
   return declared ? declared.default : undefined;
 }
 
-function _initTreePanel(aside) {
+// Wide, the panel is a column the reader may collapse, and the choice is stored.
+// Narrow, it starts closed and opens over the page only while it is in use:
+// nothing about it is stored, so a narrow window never changes a wide one.
+const TREE_NARROW = window.matchMedia('(max-width: 900px)');   // the same width as in plan-styles.css
+
+function _initTreePanel(aside, rail) {
   const doc = document.documentElement;
   if (_viewSetting('treeCollapsed')) doc.classList.add('tree-collapsed');
 
@@ -884,23 +896,42 @@ function _initTreePanel(aside) {
 
   const head = document.createElement('div');
   head.className = 'tree-head';
-  head.innerHTML = `<span class="tree-head-title">Contents</span><button class="tree-toggle" aria-label="Collapse panel" title="Collapse panel">${COLLAPSE_SVG}</button>`;
+  head.innerHTML = `<button class="tree-toggle" aria-label="Close contents" title="Close contents">${COLLAPSE_SVG}</button><span class="tree-head-title">Contents</span>`;
   aside.prepend(head);
-  head.querySelector('.tree-toggle').addEventListener('click', () => {
-    _writeView({ treeCollapsed: doc.classList.toggle('tree-collapsed') });
-  });
+  const foot = document.createElement('div');
+  foot.className = 'tree-foot';
+  aside.appendChild(foot);
 
-  const opener = document.createElement('button');   // shows while collapsed
+  const opener = document.createElement('button');   // on the rail, under the open panel's own toggle
   opener.className = 'tree-opener';
-  opener.setAttribute('aria-label', 'Open panel');
-  opener.setAttribute('title', 'Open panel');
+  opener.setAttribute('aria-label', 'Contents');
+  opener.setAttribute('title', 'Contents');
   opener.innerHTML = PANEL_SVG;
-  opener.addEventListener('click', () => {
-    doc.classList.remove('tree-collapsed'); _writeView({ treeCollapsed: false });
-  });
-  document.body.appendChild(opener);
+  rail.appendChild(opener);
 
-  _initTreeResize(aside);   // step 4
+  const toggle = head.querySelector('.tree-toggle');
+  const setOpen = (open, focus) => {
+    if (TREE_NARROW.matches) {
+      doc.classList.toggle('tree-open', open);
+    } else {
+      doc.classList.toggle('tree-collapsed', !open);
+      _writeView({ treeCollapsed: !open });
+    }
+    if (focus) (open ? toggle : opener).focus();   // the button just used is now hidden
+  };
+  opener.addEventListener('click', () => setOpen(true, true));
+  toggle.addEventListener('click', () => setOpen(false, true));
+
+  // Over the page: picking a section, clicking outside or Escape closes it.
+  const isOver = () => TREE_NARROW.matches && doc.classList.contains('tree-open');
+  aside.addEventListener('click', (e) => { if (isOver() && e.target.closest('a')) setOpen(false); });
+  document.addEventListener('click', (e) => {
+    if (isOver() && !e.target.closest('.plan-tree, .plan-rail, .plan-settings')) setOpen(false);
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && isOver()) setOpen(false, true); });
+  TREE_NARROW.addEventListener('change', () => doc.classList.remove('tree-open'));
+
+  _initTreeResize(aside);
 }
 
 function _initTreeResize(aside) {
@@ -913,7 +944,7 @@ function _initTreeResize(aside) {
   aside.appendChild(handle);
   handle.addEventListener('mousedown', (e) => {
     e.preventDefault();
-    const move = (ev) => doc.style.setProperty('--tree-width', Math.min(480, Math.max(200, ev.clientX)) + 'px');
+    const move = (ev) => doc.style.setProperty('--tree-width', Math.min(480, Math.max(160, ev.clientX)) + 'px');
     const up = () => {
       document.removeEventListener('mousemove', move);
       document.removeEventListener('mouseup', up);
@@ -924,7 +955,7 @@ function _initTreeResize(aside) {
   });
 }
 
-/* ── View settings (floating gear) ───────────────────── */
+/* ── View settings (gear) ────────────────────────────── */
 // A small, extensible control panel for runtime view preferences, bucketed by
 // area. `PLAN_SETTINGS` is an array of groups ({title, settings}); each setting
 // `apply`s by flipping a class on <html> (CSS does the rest) or, for the nav
