@@ -311,6 +311,14 @@ planr index .claude/plans/projects .claude/plans/index.html projects --fields ti
 
 `--format json` is the machine surface: one record per document with every resolved field and its source. An empty queue exits 0, so "nothing to do" is distinguishable from "broken".
 
+## What's new in 1.7.0
+
+**The design bench**
+
+- **One control bar for every design review page.** `bench/bench.js` and `bench/bench.css`: a page declares its variants, knobs and stages, and the bench draws the controls, keeps every setting in the URL, compares two variants side by side, cycles the scheme and motion, isolates a state, and measures with its rulers and outline overlays. Vanilla custom elements in a classic script, safe over `file://`, no dependencies. `references/design-bench.md` is the whole API; `examples/design-bench.html` shows one.
+- **`planr check` knows the bench's tags** (`plan-bench`, `plan-variant`, `plan-knob`, `plan-stage`), so a page may write them in its HTML.
+- **Extensions:** a project registers its own overlays and knob types through `PlanBench.registerOverlay` and `PlanBench.registerKnobType`, and themes the bar through `--plan-bench-*` custom properties.
+
 ## What's new in 1.6.1
 
 **The contents panel and the gear stay out of the plan's way**

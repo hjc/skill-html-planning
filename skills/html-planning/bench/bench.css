@@ -1,0 +1,58 @@
+/* plan-bench — the design bench's stylesheet. Load it beside bench.js.
+
+   The bar lives in <plan-bench>'s shadow root and carries its own styles. This file styles what sits in the page:
+   the stages, their frames, a row of stages, and the outline overlay. Colors and type come from --plan-bench-*
+   (ink, muted, line, panel, accent, font, text, body), else html-planning's own names (--text, --text-muted, --border,
+   --surface, --font), else the system's. A project maps its tokens onto --plan-bench-*. */
+
+plan-variant, plan-knob { display: none; }
+plan-bench { display: block; }
+.row > plan-bench { flex: 1 1 100%; min-width: 0; }
+
+plan-stage {
+  display: block; min-width: 0; scroll-margin-top: 16px;
+  --_ink: var(--plan-bench-ink, var(--text, CanvasText));
+  --_muted: var(--plan-bench-muted, var(--text-muted, GrayText));
+  --_line: var(--plan-bench-line, var(--border, GrayText));
+  --_panel: var(--plan-bench-panel, var(--surface, Canvas));
+  --_accent: var(--plan-bench-accent, LinkText);
+}
+plan-stage[hidden] { display: none; }
+
+/* Stages in a .row share it at equal widths. A frame is an inline-size container with no width of its own, so without
+   this each shrinks to nothing and clips. They wrap under the minimum. */
+.row:has(> plan-stage) { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+.row > plan-stage { flex: 1 1 0; min-width: min(160px, 100%); }
+
+.plan-stage-cap { display: flex; gap: 12px; align-items: baseline; margin-bottom: 6px;
+  font: var(--plan-bench-text, 0.8125rem)/1.5 var(--plan-bench-font, var(--font, system-ui, sans-serif));
+  color: var(--_muted); }
+.plan-stage-cap[hidden] { display: none; }
+.plan-stage-cap a { color: var(--_accent); }
+
+/* The frames: one, or two side by side in compare. */
+.plan-stage-frames { display: flex; gap: 16px; align-items: flex-start; }
+
+/* The frame is its content's query container (inline size, named stage) and its containing block, so a fixed-position
+   part stays inside it. The width picked is the width its content has: the 16px padding and the 1px border sit
+   outside it. At Fill the width is auto, the max-width below is invalid, and the frame fills its stage. */
+.plan-frame {
+  box-sizing: border-box; flex: 1 1 0; min-width: 0;
+  max-width: min(100%, calc(var(--plan-stage-width) + 34px));
+  padding: 16px; background: var(--_panel); border: 1px solid var(--_line); border-radius: 10px; color: var(--_ink);
+  font: var(--plan-bench-body, 1rem)/1.5 var(--plan-bench-font, var(--font, system-ui, sans-serif));
+  container-type: inline-size; container-name: stage; contain: layout paint;
+}
+plan-stage[bare] .plan-frame { max-width: min(100%, var(--plan-stage-width)); padding: 0; background: none; border: 0; border-radius: 0; }
+
+/* Isolated (?state=<slug>): the one stage fills the viewport, its caption hidden. Its width is its page's, 100%,
+   never 100vw: 100vw counts a vertical scrollbar's width too, so the frames stood that much wider than the page and
+   it scrolled sideways. */
+plan-stage[isolated] .plan-stage-cap { display: none; }
+plan-stage[isolated] .plan-stage-frames { width: 100%; gap: 0; }
+plan-stage[isolated] .plan-frame { max-width: none; height: 100vh; padding: 0; border: 0; border-radius: 0; }
+
+/* The outline overlay: every element in every frame, in the page's own markup. */
+plan-stage[data-bench-outline] .plan-frame * {
+  outline: 1px solid color-mix(in srgb, var(--_accent) 60%, transparent); outline-offset: -1px;
+}
