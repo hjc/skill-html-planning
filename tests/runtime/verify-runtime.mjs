@@ -1,6 +1,7 @@
 // `npm run verify:runtime` — the required check for any plan-runtime.js or
 // plan-styles.css change. Loads examples/sample-plan.html in a headless browser
 // twice, through verify-diagrams.mjs, verify-theme.mjs and then verify-nav.mjs:
+// Then verify-bench.mjs loads examples/design-bench.html over file://: the design bench beside the runtime.
 //
 //   1. over file://, and
 //   2. through serve-split.mjs, which pauses the HTML mid-diagram so the runtime
@@ -71,4 +72,5 @@ try {
 } finally {
   child.kill();
 }
-process.exit(fileOk && httpOk ? 0 : 1);
+const benchOk = run('verify-bench.mjs', 'file://', pathToFileURL(join(SKILL_DIR, 'examples/design-bench.html')).href);
+process.exit(fileOk && httpOk && benchOk ? 0 : 1);

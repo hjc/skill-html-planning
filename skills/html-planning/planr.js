@@ -620,6 +620,10 @@ const TEXT_RULES = {
   'plan-file':       { kind: 'code', info: r => attrText(r, 'path') },
   'plan-diff':       { kind: 'code', info: r => attrText(r, 'path') },
   'plan-diagram':    { kind: 'code', info: () => 'mermaid', after: r => [attrText(r, 'caption')] },
+  'plan-bench':      BLOCK,
+  'plan-variant':    { kind: 'block', lines: r => [attrText(r, 'label') && `[variant: ${attrText(r, 'label')}]`] },
+  'plan-knob':       { kind: 'block', lines: r => [attrText(r, 'label') && `[knob: ${attrText(r, 'label')}]`] },
+  'plan-stage':      { kind: 'block', lines: r => [attrText(r, 'label') && `[stage: ${attrText(r, 'label')}]`] },
   pre:               { kind: 'code', info: () => '' },
   ul: { kind: 'block', role: 'list' }, ol: { kind: 'block', role: 'list' }, li: { kind: 'block', role: 'item' },
   tr: { kind: 'block', role: 'row' }, td: { kind: 'block', role: 'cell' }, th: { kind: 'block', role: 'cell' },
@@ -1643,6 +1647,10 @@ const PLAN_TAGS = [
   'plan-timeline', 'plan-phase', 'plan-badge', 'plan-table', 'plan-defs', 'plan-def',
   'plan-file', 'plan-diff', 'plan-diagram', 'plan-meta', 'plan-field',
 ];
+// The design bench's elements (the list `define()` registers at the end of
+// bench/bench.js). A page that loads the bench may write them in its own HTML,
+// so `check` knows them as components too; they are not in the runtime's map.
+const BENCH_TAGS = ['plan-variant', 'plan-knob', 'plan-stage', 'plan-bench'];
 // Plain HTML containers `check` balance-checks alongside the plan tags. Limited
 // to tags whose end tag is never optional in HTML — adding <p>/<li> here would
 // false-positive on legal markup.
@@ -2229,7 +2237,7 @@ function checkStructure(html, { nesting = true } = {}) {
     const tag = name.toLowerCase();
     if (kind !== 'close') {
       counts[tag] = (counts[tag] || 0) + 1;
-      if (tag.startsWith('plan-') && !PLAN_TAGS.includes(tag))
+      if (tag.startsWith('plan-') && !PLAN_TAGS.includes(tag) && !BENCH_TAGS.includes(tag))
         problems.push({ line: lineOf(html, index), text: `unknown component <${tag}> — no such component is registered, so it renders as inert markup` });
     }
     if (kind === 'self') return;
@@ -4495,7 +4503,7 @@ module.exports = {
   walkNodes, TEXT_RULES, visibleUnits, visibleText, textLines, nodeText, resolveScope, matchNeedle, matchSelection, pickMatches,
   findItems, itemText, removeItem, findTextRuns,
   PlanError, SECTION_STATUS, HEADER_STATUS, HEADER_STATUS_TONES, BADGE_TYPES, BADGE_LABELS, BADGE_TONES, TONES,
-  PLAN_TAGS, FIELD_TYPES, FIELD_KEYS, SCHEMA_KEYS, FIELD_NAME, ENUM_VALUE, CLOSED_STATUS, BUILTIN_COLUMNS, USAGE, COMMAND_FLAGS, isBooleanFlag, assertKnownFlags, parseFlags,
+  PLAN_TAGS, BENCH_TAGS, FIELD_TYPES, FIELD_KEYS, SCHEMA_KEYS, FIELD_NAME, ENUM_VALUE, CLOSED_STATUS, BUILTIN_COLUMNS, USAGE, COMMAND_FLAGS, isBooleanFlag, assertKnownFlags, parseFlags,
   NEEDS_FILE, NEEDS_TARGET,
   resolveConsumerSchemaPath, parseSchema, mergeSchemas, validateField, fieldValue, fieldRank,
   readMetaBlock, resolveMeta, planMeta, headerOwnedProblem, planMetaSet, lintMeta,

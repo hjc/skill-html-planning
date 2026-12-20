@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Design Bench — Example</title>
+  <!-- ── Inline loader: this file lives at <skill>/examples/, so it
+       resolves assets relative to itself — works under any folder name ── -->
+  <script>
+    (function() {
+      var dir = location.pathname.replace(/\/[^/]*$/, '');   // .../examples
+      var skillBase = dir.replace(/\/[^/]*$/, '');           // .../<skill root>
+      var link = document.createElement('link');
+      link.rel = 'stylesheet';
+      link.href = skillBase + '/plan-styles.css';
+      document.head.appendChild(link);
+      var script = document.createElement('script');
+      script.src = skillBase + '/plan-runtime.js';
+      document.head.appendChild(script);
+    })();
+  </script>
+</head>
+<body>
+
+<plan-nav></plan-nav>
+
+<plan-header
+  title="Design Bench — Example"
+  subtitle="A design review page: the bench's tags written in the page's own HTML"
+  status="draft"
+  date="2026-12-19">
+</plan-header>
+
+<main>
+
+  <link rel="stylesheet" data-planr-href="../bench/bench.css">
+
+  <plan-section id="bench" title="The bench">
+    <p>Two variants of one row of boxes. Keys 1 and 2 pick a variant, c compares them side by side, s cycles the scheme; every setting is in the address.</p>
+    <plan-bench widths="320 640">
+      <plan-variant key="tight" label="Tight" props="--gap: 4px" default></plan-variant>
+      <plan-variant key="loose" label="Loose" props="--gap: 16px"></plan-variant>
+      <plan-knob name="size" label="Box size" type="choice" options="24 32 48" default="32" prop="--size" unit="px"></plan-knob>
+      <plan-stage label="A row of boxes">
+        <div style="display: flex; gap: var(--gap); padding: 16px">
+          <span style="display: block; width: var(--size); height: var(--size); background: currentColor"></span>
+          <span style="display: block; width: var(--size); height: var(--size); background: currentColor"></span>
+          <span style="display: block; width: var(--size); height: var(--size); background: currentColor"></span>
+        </div>
+      </plan-stage>
+    </plan-bench>
+  </plan-section>
+
+</main>
+
+<script data-planr-src="../bench/bench.js"></script>
+
+</body>
+</html>

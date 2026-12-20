@@ -1,6 +1,6 @@
 {
   "name": "planr",
-  "version": "1.6.1",
+  "version": "1.7.0",
   "private": true,
   "description": "planr - generate and manipulate <plan-*> HTML plan files; the CLI behind the html-planning Claude Code skill.",
   "bin": {
@@ -13,6 +13,8 @@
     "verify:loader": "node tests/runtime/verify-loader.mjs"
   },
   "devDependencies": {
-    "vitest": "^3.2.0"
+    "@vitest/browser-playwright": "^5.1.1",
+    "playwright": "^1.65.1",
+    "vitest": "^5.1.1"
   }
 }
