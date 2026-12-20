@@ -311,6 +311,14 @@ planr index .claude/plans/projects .claude/plans/index.html projects --fields ti
 
 `--format json` is the machine surface: one record per document with every resolved field and its source. An empty queue exits 0, so "nothing to do" is distinguishable from "broken".
 
+## What's new in 1.7.1
+
+**The design bench compares, replays and steps true**
+
+- **Compare shows two different variants.** The second frame used to be copied while the first still wore the variant on show, so both frames showed it. Every frame now starts from the unvaried content before a variant is set on it.
+- **A variant's attributes come off after a replay.** Replay remounts each frame's content, and the bench lost track of what the variant had set, so switching variants afterwards left the old attributes in place. It now takes them back first.
+- **A range knob stays on its grid.** A step finer than 0.1 drifted: step `0.05` went 0, 0.1, 0.2. A knob now rounds to its step's own decimal places, in the stage and in the URL.
+
 ## What's new in 1.7.0
 
 **The design bench**

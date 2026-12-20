@@ -119,6 +119,17 @@
     });
   }
 
+  /** Take back the props and attributes a variant set on a frame, from the frame's own record of them. */
+  function unvary(frame) {
+    for (const name of frame._props || []) frame.style.removeProperty(name);
+    for (const [node, name, was] of frame._attrs || []) {
+      if (was === null) node.removeAttribute(name);
+      else node.setAttribute(name, was);
+    }
+    frame._props = [];
+    frame._attrs = [];
+  }
+
   /**
    * Every element under root (its children down) matching selector, following <slot> elements to what they are
    * assigned, so a bench inside another element's shadow root still finds the stages that element slots in.
@@ -293,7 +304,8 @@
       const min = Number(knob.getAttribute('min') ?? 0);
       const max = Number(knob.getAttribute('max') ?? 100);
       const step = Number(knob.getAttribute('step') ?? 1);
-      return value + step > max ? min : round(value + step);
+      const places = (String(step).split('.')[1] || '').length;
+      return value + step > max ? min : Number((value + step).toFixed(places));
     },
   });
 
@@ -543,6 +555,7 @@
      */
     _showVariants(list) {
       const frames = this.frames;
+      for (const frame of frames) unvary(frame);
       while (frames.length < list.length) {
         const copy = el('div', { class: 'plan-frame' });
         copy.append(...[...frames[0].childNodes].map((n) => n.cloneNode(true)));
@@ -556,12 +569,7 @@
       while (frames.length > list.length) frames.pop().remove();
       list.forEach((v, i) => {
         const frame = frames[i];
-        for (const name of frame._props || []) frame.style.removeProperty(name);
         frame._props = [];
-        for (const [node, name, was] of frame._attrs || []) {
-          if (was === null) node.removeAttribute(name);
-          else node.setAttribute(name, was);
-        }
         frame._attrs = [];
         if (v.key) frame.dataset.variant = v.key;
         else delete frame.dataset.variant;
@@ -580,6 +588,7 @@
 
     /** Mount every frame's content again, so entrance motion plays. */
     replay() {
+      for (const f of this.frames) unvary(f);
       for (const f of this.frames) f.replaceChildren(...[...f.childNodes].map((n) => n.cloneNode(true)));
     }
   }
