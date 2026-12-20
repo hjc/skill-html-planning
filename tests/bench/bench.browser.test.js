@@ -502,6 +502,31 @@ describe('plan-bench: variants and compare', () => {
     expect(marks()).toEqual(['null/null', 'keep/null', 'b/on-accent', 'b/on-accent']);
   });
 
+  it('starts a compared frame from the unvaried content, not from the variant on show', async () => {
+    mount(`<plan-bench>
+      <plan-variant key="a" label="Plain"></plan-variant>
+      <plan-variant key="b" label="On accent" target="i" attrs="option=b"></plan-variant>
+      <plan-stage label="One"><i>x</i></plan-stage></plan-bench>`);
+    const marks = () => [...document.querySelectorAll('plan-stage i')].map((i) => i.getAttribute('option'));
+    await press('2');
+    await press('c');
+    expect(frames().map((f) => f.dataset.variant)).toEqual(['b', 'a']);
+    expect(marks()).toEqual(['b', null]);
+  });
+
+  it('takes a variant\'s attributes back after a replay', async () => {
+    mount(`<plan-bench>
+      <plan-variant key="a" label="Plain"></plan-variant>
+      <plan-variant key="b" label="On accent" target="i" attrs="option=b"></plan-variant>
+      <plan-stage label="One"><i>x</i></plan-stage></plan-bench>`);
+    const marks = () => [...document.querySelectorAll('plan-stage i')].map((i) => i.getAttribute('option'));
+    await press('2');
+    document.querySelector('plan-bench').replay();
+    expect(marks()).toEqual(['b']);
+    await press('1');
+    expect(marks()).toEqual([null]);
+  });
+
   it('shows the variant marked default first', () => {
     mount(`<plan-bench><plan-variant key="a"></plan-variant><plan-variant key="b" default></plan-variant>
       <plan-stage label="One"><b>x</b></plan-stage></plan-bench>`);
@@ -581,6 +606,15 @@ describe('plan-bench: knobs', () => {
     await slider.fill('8');
     expect(stage.style.getPropertyValue('--gap')).toBe('8px');
     expect(query().get('gap')).toBe('8');
+  });
+
+  it('a range steps on its own grid when the step is finer than a tenth', async () => {
+    mount(`<plan-bench><plan-knob name="mix" label="Mix" type="range" min="0" max="1" step="0.05" default="0" prop="--mix" key="x"></plan-knob>
+      <plan-stage label="One"><b>x</b></plan-stage></plan-bench>`);
+    await press('x');
+    expect(query().get('mix')).toBe('0.05');
+    await press('x');
+    expect(query().get('mix')).toBe('0.1');
   });
 
   it('a toggle sets a boolean attribute, and flips with its key', async () => {
