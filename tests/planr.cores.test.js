@@ -403,6 +403,62 @@ describe('planCheck — parent legality', () => {
 // A plan body placed inside <main>, below a header: the body's first line is line 3.
 const inMain = (body) => ['<plan-header title="T" status="draft"></plan-header>', '<main>', body, '</main>'].join('\n');
 
+describe('planCheck — a second <plan-meta>', () => {
+  const FIRST = '<plan-meta><plan-field key="type">doc</plan-field></plan-meta>';
+  const DOUBLED = inMain(`${FIRST}\n<plan-meta><plan-field key="blocked-by">a.html</plan-field></plan-meta>`);
+  it('fails, at the second block', () => {
+    const { ok, report } = planr.planCheck(DOUBLED);
+    expect(ok).toBe(false);
+    expect(report).toContain('line 4: a second <plan-meta> block — only the first is read; merge them');
+  });
+  it('ignores one in a comment or escaped in code', () => {
+    const shown = '<!-- <plan-meta></plan-meta> -->\n<p><code>&lt;plan-meta&gt;</code></p>';
+    expect(planr.planCheck(inMain(`${FIRST}\n${shown}`)).ok).toBe(true);
+  });
+  it('ignores one that a stylesheet or a script names', () => {
+    const named = '<style>/* <plan-meta></plan-meta> */</style>\n<script>const s = "<plan-meta></plan-meta>";</script>';
+    expect(planr.planCheck(inMain(`${FIRST}\n${named}`)).ok).toBe(true);
+  });
+  it('is not introduced by a write', () => {
+    const one = inMain(`${FIRST}\n<plan-section id="a"><p>x</p></plan-section>`);
+    expect(() => planr.planSetBody(one, 'a', '<plan-meta></plan-meta>')).toThrow(/a second <plan-meta> block/);
+  });
+});
+
+describe('planCheck — content another element hides', () => {
+  const SECTION = '<plan-section id="a"><p>x</p></plan-section>';
+  it.each([
+    ['svg', `<svg>\n${SECTION}`, 'line 3: <svg> takes in the <plan-section> on line 4 — is its </svg> missing?'],
+    ['math', `<math>\n${SECTION}`, 'line 3: <math> takes in the <plan-section> on line 4 — is its </math> missing?'],
+    ['an svg closed too late', `<svg>\n${SECTION}\n</svg>`, 'line 3: <svg> takes in the <plan-section> on line 4'],
+    ['an svg that takes in nothing', `${SECTION}\n<svg><g>`, 'line 4: <svg> is never closed'],
+    ['title', `<title>Lamp\n${SECTION}`, 'line 3: <title> is never closed — everything after it is hidden'],
+    ['textarea', `<textarea>\n${SECTION}`, 'line 3: <textarea> is never closed — everything after it is hidden'],
+    ['a title that a later one closes', `<title>Lamp\n${SECTION}\n<svg><title>x</title></svg>`,
+      'line 3: <title> takes in the <plan-section> on line 4 as text — is its </title> missing?'],
+    ['a textarea that a later one closes', `<textarea>\n${SECTION}\n</TEXTAREA>`, 'line 3: <textarea> takes in the <plan-section> on line 4 as text'],
+    ['a style that a later one closes', `<style>p {}\n${SECTION}\n<style>/* x */</style>`, 'line 3: <style> takes in the <plan-section> on line 4 as text'],
+    ['a style in an svg', `<svg><style>p {}\n${SECTION}</svg>`, 'line 3: <style> is never closed'],
+    ['script', `${SECTION}\n<script>1`, 'line 4: <script> is never closed'],
+  ])('fails on %s', (_, body, expected) => {
+    const { ok, report } = planr.planCheck(inMain(body));
+    expect(ok).toBe(false);
+    expect(report).toContain(expected);
+  });
+  it.each([
+    ['a closed svg with a title', `<svg viewBox="0 0 1 1"><title>Lamp</title><style>p {}</style><style/><g/></svg>\n${SECTION}`],
+    ['a style whose comment names a component', `<style>/* A chip, from <plan-meta></plan-meta>. */ p {}</style>\n${SECTION}`],
+    ['a self-closed svg', `<svg/>\n${SECTION}`],
+    ['nested svgs', `<svg><svg></svg></svg>\n${SECTION}`],
+    ['a component in a foreignObject', '<svg><foreignObject><plan-badge type="open"></plan-badge></foreignObject></svg>'],
+    ['a script that writes markup', `<script>const s = '<svg><plan-badge></plan-badge>';</script>\n${SECTION}`],
+    ['tags that are escaped or commented', `<!-- <title> <svg> -->\n<p><code>&lt;title&gt; &lt;svg&gt;</code></p>\n${SECTION}`],
+    ['a closed textarea', `<textarea>a < b</textarea>\n${SECTION}`],
+  ])('passes %s', (_, body) => {
+    expect(planr.planCheck(inMain(body))).toMatchObject({ ok: true });
+  });
+});
+
 describe('planCheck warnings', () => {
   it('returns an empty warning list for a clean document', () => {
     expect(planr.planCheck(RICH).warnings).toEqual([]);
@@ -1965,15 +2021,11 @@ describe('planCheck warnings — metadata', () => {
     ]);
   });
 
-  it('warns when the block is misplaced, doubled, or a field sits outside one', () => {
+  it('warns when the block is misplaced, or a field sits outside one', () => {
     const misplaced = warn('  <plan-section id="a" title="A"></plan-section>\n' +
                            '  <plan-meta><plan-field key="type">doc</plan-field></plan-meta>');
     expect(misplaced).toHaveLength(1);
     expect(misplaced[0].text).toMatch(/is not the first element inside <main>/);
-
-    const doubled = warn('  <plan-meta><plan-field key="type">doc</plan-field></plan-meta>\n' +
-                         '  <plan-meta><plan-field key="owner">h</plan-field></plan-meta>');
-    expect(doubled.map(w => w.text)).toEqual([expect.stringMatching(/a second <plan-meta> block/)]);
 
     const orphan = warn('  <plan-meta><plan-field key="type">doc</plan-field></plan-meta>\n' +
                         '  <plan-field key="owner">h</plan-field>');
