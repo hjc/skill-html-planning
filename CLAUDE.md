@@ -29,6 +29,21 @@ Generate a fresh skeleton to test `planr`:
 node skills/html-planning/planr.js new /tmp/test-plan.html --title "Test" --template tdd
 ```
 
+## Versioning
+
+The skill follows [Semantic Versioning 2.0.0](https://semver.org) strictly. Its public surface is what a consuming repo depends on: the `planr` commands, flags, output formats and exit codes, the `<plan-*>` and bench tags with their attributes, the schema format, the template format and the loader contract.
+
+| Bump | When | Examples |
+|---|---|---|
+| **MAJOR** | A document, command, schema or template that worked stops working, or needs an edit to keep working | removing or renaming a flag, tag or schema key; changing the shape of a `--format json` record; a `check` rule that fails a document which renders correctly |
+| **MINOR** | The public surface gains something, and everything that worked still does | a new command, flag, component, schema key or setting |
+| **PATCH** | Existing behaviour is corrected, and nothing is added for a user to call or write | a rendering fix; a `check` that now fails a document which already lost content; a docs or refactoring release |
+
+- **Classify the change by its effect on that surface, not by its size or its commit type.** A bug fix is a PATCH however many lines, internal functions, tests or release notes it takes. "`check` now catches X" is a fix when X was already broken.
+- **The commit and branch type must agree with the bump:** a PATCH is `fix` (or `docs`, `refactor`, `chore`), a MINOR is `feat`. If `feat` feels right, name the new thing a user can now call or write; if there is none, it is a `fix`.
+- **One bump per PR, counted from the version on `main`,** never from the branch's own: the largest bump any of its changes needs, with the lower numbers reset to 0. Read it with `git fetch && git show origin/main:package.json`. A PR that changes nothing under `skills/html-planning/` needs no bump.
+- **Four files carry the version** and a CLI test holds them together: `package.json`, `package-lock.json` (twice), `SKILL.md`'s frontmatter, and a `## What's new in X.Y.Z` section in `README.md`. `npm version <patch|minor|major> --no-git-tag-version` writes the first two.
+
 ## Architecture: the runtime-load contract
 
 A generated plan file contains **only semantic `<plan-*>` markup** — no inline CSS or JS. All styling and behavior arrives at runtime. The mechanism:

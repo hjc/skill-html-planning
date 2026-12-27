@@ -311,7 +311,7 @@ planr index .claude/plans/projects .claude/plans/index.html projects --fields ti
 
 `--format json` is the machine surface: one record per document with every resolved field and its source. An empty queue exits 0, so "nothing to do" is distinguishable from "broken".
 
-## What's new in 1.8.0
+## What's new in 1.7.2
 
 **`check` fails on content nobody will see**
 

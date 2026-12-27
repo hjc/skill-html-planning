@@ -1,7 +1,8 @@
 ---
 name: html-planning
 description: Format implementation plans, PRDs, BSDs, and design documents as interactive HTML using a Web Component DSL — instead of verbose hand-written CSS/HTML. Use when asked to produce or format any plan or design document as an HTML file.
-version: 1.8.0
+# Strict semver, counted from main: PATCH for a fix, MINOR only when a user gains something new to call or write, MAJOR when working input breaks.
+version: 1.7.2
 ---
 
 # html-planning
