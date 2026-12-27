@@ -2222,12 +2222,71 @@ function planList(html, flags = {}) {
   return out.join('\n') + '\n';
 }
 
+/* ── hidden content (backs `check`'s swallowed-tag rule) ──
+   What follows a raw-text element's start is text until its end tag, and an
+   <svg> or <math> takes a <plan-*> tag into itself. Left open, or closed by a
+   later tag of the same name, either one makes part of the plan vanish in a
+   browser while every <plan-*> tag here still balances. */
+const RAW_TEXT_TAGS = new Set(['title', 'textarea', 'style', 'script', 'xmp', 'iframe', 'noembed', 'noframes', 'noscript']);
+const FOREIGN_TAGS = new Set(['svg', 'math']);
+// Pure: html -> [{ line, text }], in document order.
+function hiddenProblems(html) {
+  const comments = commentRanges(html);
+  const problems = [];
+  const report = (index, text) => problems.push({ line: lineOf(html, index), text });
+  let foreign = [];   // open svg, math and foreignObject elements, outermost first
+  let i = 0;
+  while (i < html.length) {
+    const lt = html.indexOf('<', i);
+    if (lt === -1) break;
+    i = lt + 1;
+    if (inRanges(lt, comments)) continue;
+    const isClose = html.charCodeAt(lt + 1) === 47;   // /
+    const nameStart = lt + (isClose ? 2 : 1);
+    const nameEnd = tagNameEnd(html, nameStart);
+    const tag = html.slice(nameStart, nameEnd).toLowerCase();
+    if (!tag) continue;
+    if (isClose) {
+      const at = foreign.map(f => f.tag).lastIndexOf(tag);
+      if (at !== -1) foreign.length = at;
+      continue;
+    }
+    const open = readAttrSpan(html, lt, nameEnd);
+    if (!open) continue;                              // unterminated tag — nothing to follow
+    i = open.openEnd;
+    const around = foreign[foreign.length - 1];
+    const inForeign = !!around && FOREIGN_TAGS.has(around.tag);
+    if (inForeign && tag.startsWith('plan-')) {
+      report(around.index, `<${around.tag}> takes in the <${tag}> on line ${lineOf(html, lt)} — is its </${around.tag}> missing?`);
+      foreign = [];
+    } else if (FOREIGN_TAGS.has(tag) || (inForeign && tag === 'foreignobject')) {
+      if (!open.selfClose) foreign.push({ tag, index: lt });
+    } else if (RAW_TEXT_TAGS.has(tag) && (!inForeign || ((tag === 'style' || tag === 'script') && !open.selfClose))) {
+      const end = new RegExp(`</${tag}(?=[\\s/>])`, 'gi');
+      end.lastIndex = i;
+      const close = end.exec(html);
+      if (!close) {
+        report(lt, `<${tag}> is never closed — everything after it is hidden`);
+        return problems;
+      }
+      // A script may write plan markup, so only an unclosed one is a problem.
+      const taken = tag === 'script' ? null : /<plan-[\w-]*/i.exec(html.slice(i, close.index));
+      if (taken) report(lt, `<${tag}> takes in the ${taken[0].toLowerCase()}> on line ${lineOf(html, i + taken.index)} as text — is its </${tag}> missing?`);
+      i = close.index;
+    }
+  }
+  for (const { tag, index } of foreign)
+    if (FOREIGN_TAGS.has(tag)) report(index, `<${tag}> is never closed`);
+  return problems;
+}
+
 /* Pure: html -> { ok, report }. The authoritative structure check — per-tag
-   balance, unregistered components, duplicate section ids — walking the same
-   scanner the rest of the tool addresses with. Replaces `grep -c '<plan-table>'`,
+   balance, unregistered components, duplicate section ids, a second
+   <plan-meta>, content hidden by another element — walking the same scanner the rest of the tool addresses with. Replaces `grep -c '<plan-table>'`,
    which counts literal strings and so miscounts a commented example, balanced,
    in the way that never reads as a failure. assertIntact gates every write on
-   this alone: a warning never blocks a write. */
+   this alone: a warning never blocks a write. `nesting: false` asks for
+   balance alone: a corpus scan still reads a document that fails the rest. */
 function checkStructure(html, { nesting = true } = {}) {
   const watched = new Set(BALANCED_HTML_TAGS);
   const problems = [];
@@ -2239,6 +2298,8 @@ function checkStructure(html, { nesting = true } = {}) {
       counts[tag] = (counts[tag] || 0) + 1;
       if (tag.startsWith('plan-') && !PLAN_TAGS.includes(tag) && !BENCH_TAGS.includes(tag))
         problems.push({ line: lineOf(html, index), text: `unknown component <${tag}> — no such component is registered, so it renders as inert markup` });
+      if (nesting && tag === 'plan-meta' && counts[tag] > 1)
+        problems.push({ line: lineOf(html, index), text: 'a second <plan-meta> block — only the first is read; merge them' });
     }
     if (kind === 'self') return;
     if (kind === 'open') { stack.push({ tag, index }); return; }
@@ -2255,6 +2316,7 @@ function checkStructure(html, { nesting = true } = {}) {
   });
   for (const open of stack)
     problems.push({ line: lineOf(html, open.index), text: `<${open.tag}> is never closed` });
+  if (nesting) problems.push(...hiddenProblems(html));
   // Parent legality reads a balanced document only: past a break, every
   // ancestor chain is a guess.
   const misnested = nesting && !problems.length ? nestingProblems(html) : [];
@@ -2311,14 +2373,12 @@ function planCheck(html, schema = null, ctx = {}) {
    structure check and never blocks a write (assertIntact gates on
    checkStructure alone); `check --strict` is the gate. With no schema the
    schema-independent problems are still reported, so `templateProblems` and any
-   other schema-less caller still catches a duplicate or a misplaced block. */
+   other schema-less caller still catches a duplicate field or a misplaced
+   block. A second block is checkStructure's to fail. */
 function lintMeta(html, schema) {
   const out = [];
   const blocks = findElementsDeep(html, 'plan-meta', 0, html.length);
   const main = findElement(html, 'main');
-  for (const b of blocks.slice(1))
-    out.push({ line: lineOf(html, b.outerStart),
-      text: 'a second <plan-meta> block — only the first is read; merge them' });
   if (blocks.length) {
     const first = main && firstElementIn(html, main);
     if (!first || first.tag !== 'plan-meta')

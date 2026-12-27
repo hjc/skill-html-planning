@@ -279,7 +279,7 @@ planr strike  plan.html resolution --match "retry hourly"           # strike sup
 planr replace plan.html resolution --match "hourly" --with "daily"  # rewrite text in place
 ```
 
-Every command that writes re-verifies the document afterwards and **aborts without writing** if the change would break it — and `planr check` validates one on demand, exiting non-zero on a structural break — an unbalanced tag, or a balanced one in a parent it cannot sit in — so CI can gate on it. It also warns, by line, on markup that balances but will not render as written (an unescaped tag in a code block, a diff line with no gutter, a stale `<title>`); `planr check --strict` makes those fatal too.
+Every command that writes re-verifies the document afterwards and **aborts without writing** if the change would break it — and `planr check` validates one on demand, exiting non-zero on a structural break — an unbalanced tag, a balanced one in a parent it cannot sit in, a second `<plan-meta>`, or an unclosed `<svg>` or `<title>` that hides what follows — so CI can gate on it. It also warns, by line, on markup that balances but will not render as written (an unescaped tag in a code block, a diff line with no gutter, a stale `<title>`); `planr check --strict` makes those fatal too.
 
 `planr.js` is zero-dependency and drives the same Web Component DSL the rest of the skill uses. The full surface:
 
@@ -310,6 +310,15 @@ planr index .claude/plans/projects .claude/plans/index.html projects --fields ti
 ```
 
 `--format json` is the machine surface: one record per document with every resolved field and its source. An empty queue exits 0, so "nothing to do" is distinguishable from "broken".
+
+## What's new in 1.8.0
+
+**`check` fails on content nobody will see**
+
+- **A second `<plan-meta>` fails the check.** Only the first block is read, so a `blocked-by` in the second was lost. It was a warning before.
+- **An unclosed `<svg>` or `<math>` fails it**, and so does one closed too late. It takes the next `<plan-*>` tag into itself, and the browser drops the section.
+- **An unclosed `<title>`, `<textarea>` or other text-only element fails it**, also when a later tag of the same name closes it: everything between is text.
+- **No writing command can introduce one** into a sound document. `query` still reads a document that has one.
 
 ## What's new in 1.7.1
 
