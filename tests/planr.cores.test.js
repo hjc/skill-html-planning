@@ -415,6 +415,10 @@ describe('planCheck — a second <plan-meta>', () => {
     const shown = '<!-- <plan-meta></plan-meta> -->\n<p><code>&lt;plan-meta&gt;</code></p>';
     expect(planr.planCheck(inMain(`${FIRST}\n${shown}`)).ok).toBe(true);
   });
+  it('ignores one that a stylesheet or a script names', () => {
+    const named = '<style>/* <plan-meta></plan-meta> */</style>\n<script>const s = "<plan-meta></plan-meta>";</script>';
+    expect(planr.planCheck(inMain(`${FIRST}\n${named}`)).ok).toBe(true);
+  });
   it('is not introduced by a write', () => {
     const one = inMain(`${FIRST}\n<plan-section id="a"><p>x</p></plan-section>`);
     expect(() => planr.planSetBody(one, 'a', '<plan-meta></plan-meta>')).toThrow(/a second <plan-meta> block/);
@@ -433,6 +437,7 @@ describe('planCheck — content another element hides', () => {
     ['a title that a later one closes', `<title>Lamp\n${SECTION}\n<svg><title>x</title></svg>`,
       'line 3: <title> takes in the <plan-section> on line 4 as text — is its </title> missing?'],
     ['a textarea that a later one closes', `<textarea>\n${SECTION}\n</TEXTAREA>`, 'line 3: <textarea> takes in the <plan-section> on line 4 as text'],
+    ['a style that a later one closes', `<style>p {}\n${SECTION}\n<style>/* x */</style>`, 'line 3: <style> takes in the <plan-section> on line 4 as text'],
     ['a style in an svg', `<svg><style>p {}\n${SECTION}</svg>`, 'line 3: <style> is never closed'],
     ['script', `${SECTION}\n<script>1`, 'line 4: <script> is never closed'],
   ])('fails on %s', (_, body, expected) => {
@@ -442,6 +447,7 @@ describe('planCheck — content another element hides', () => {
   });
   it.each([
     ['a closed svg with a title', `<svg viewBox="0 0 1 1"><title>Lamp</title><style>p {}</style><style/><g/></svg>\n${SECTION}`],
+    ['a style whose comment names a component', `<style>/* A chip, from <plan-meta></plan-meta>. */ p {}</style>\n${SECTION}`],
     ['a self-closed svg', `<svg/>\n${SECTION}`],
     ['nested svgs', `<svg><svg></svg></svg>\n${SECTION}`],
     ['a component in a foreignObject', '<svg><foreignObject><plan-badge type="open"></plan-badge></foreignObject></svg>'],

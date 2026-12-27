@@ -2222,11 +2222,12 @@ function planList(html, flags = {}) {
   return out.join('\n') + '\n';
 }
 
-/* ── hidden content (backs `check`'s swallowed-tag rule) ──
+/* ── hidden content (backs `check`'s swallowed-tag and second-block rules) ──
    What follows a raw-text element's start is text until its end tag, and an
    <svg> or <math> takes a <plan-*> tag into itself. Left open, or closed by a
    later tag of the same name, either one makes part of the plan vanish in a
-   browser while every <plan-*> tag here still balances. */
+   browser while every <plan-*> tag here still balances. A second <plan-meta>
+   is counted here too, since this scan steps over scripts and stylesheets. */
 const RAW_TEXT_TAGS = new Set(['title', 'textarea', 'style', 'script', 'xmp', 'iframe', 'noembed', 'noframes', 'noscript']);
 const FOREIGN_TAGS = new Set(['svg', 'math']);
 // Pure: html -> [{ line, text }], in document order.
@@ -2234,6 +2235,7 @@ function hiddenProblems(html) {
   const comments = commentRanges(html);
   const problems = [];
   const report = (index, text) => problems.push({ line: lineOf(html, index), text });
+  let metaBlocks = 0;
   let foreign = [];   // open svg, math and foreignObject elements, outermost first
   let i = 0;
   while (i < html.length) {
@@ -2256,6 +2258,8 @@ function hiddenProblems(html) {
     i = open.openEnd;
     const around = foreign[foreign.length - 1];
     const inForeign = !!around && FOREIGN_TAGS.has(around.tag);
+    if (tag === 'plan-meta' && ++metaBlocks > 1)
+      report(lt, 'a second <plan-meta> block — only the first is read; merge them');
     if (inForeign && tag.startsWith('plan-')) {
       report(around.index, `<${around.tag}> takes in the <${tag}> on line ${lineOf(html, lt)} — is its </${around.tag}> missing?`);
       foreign = [];
@@ -2269,8 +2273,10 @@ function hiddenProblems(html) {
         report(lt, `<${tag}> is never closed — everything after it is hidden`);
         return problems;
       }
-      // A script may write plan markup, so only an unclosed one is a problem.
-      const taken = tag === 'script' ? null : /<plan-[\w-]*/i.exec(html.slice(i, close.index));
+      // A script may write plan markup, so only an unclosed one is a problem. A stylesheet's comments may name a tag.
+      let inside = tag === 'script' ? '' : html.slice(i, close.index);
+      if (tag === 'style') inside = inside.replace(/\/\*[\s\S]*?\*\//g, c => ' '.repeat(c.length));
+      const taken = /<plan-[\w-]*/i.exec(inside);
       if (taken) report(lt, `<${tag}> takes in the ${taken[0].toLowerCase()}> on line ${lineOf(html, i + taken.index)} as text — is its </${tag}> missing?`);
       i = close.index;
     }
@@ -2298,8 +2304,6 @@ function checkStructure(html, { nesting = true } = {}) {
       counts[tag] = (counts[tag] || 0) + 1;
       if (tag.startsWith('plan-') && !PLAN_TAGS.includes(tag) && !BENCH_TAGS.includes(tag))
         problems.push({ line: lineOf(html, index), text: `unknown component <${tag}> — no such component is registered, so it renders as inert markup` });
-      if (nesting && tag === 'plan-meta' && counts[tag] > 1)
-        problems.push({ line: lineOf(html, index), text: 'a second <plan-meta> block — only the first is read; merge them' });
     }
     if (kind === 'self') return;
     if (kind === 'open') { stack.push({ tag, index }); return; }
